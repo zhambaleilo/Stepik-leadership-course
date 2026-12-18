@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Жамбал Хумаев — ИИ-тренажёр диалогов для Motivity</title>
+<meta name="description" content="Предложение продуктовой команде Motivity: модуль практики, где навык отрабатывается в диалоге и измеряется проверяемой оценкой. Демо, пример диалога, экономика и контакты.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ИИ-тренажёр диалогов для Motivity — и ещё пара идей в рюкзаке">
+<meta property="og:description" content="Предложение в продуктовую команду от Жамбала Хумаева: тренажёр с проверяемой оценкой, геймификация и аналитика спроса. 20–30 минут созвона — покажу вживую.">
+<meta property="og:locale" content="ru_RU">
+<!--
+  ВЕРСИЯ ДЛЯ ПОЛУЧАТЕЛЯ (путь «ссылка в коротком письме»).
+  Убрано всё, что нужно отправителю, а не читателю:
+  — блок «Шапка письма» (От / Кому / Копия / Тема) и заметка «готово к вставке в почтовое окно»;
+  — кнопки «Скопировать письмо текстом» и «Сохранить в PDF» (PDF остался только как print-стили, без видимой кнопки);
+  — тост «письмо скопировано — вставляйте в почтовое окно»;
+  — строка «Тема:» как служебный реквизит письма.
+  Заменено на полезное читателю: липкая карточка «Связаться», оглавление «Внутри»,
+  действие «Скопировать ссылку для коллеги» (переслать внутри команды), primary-CTA «Предложить созвон».
+  Добавлено для хостинга: noindex (личное предложение не для поиска), og-теги для превью ссылки,
+  пометка у Instagram-ссылки про корпоративную сеть + альтернатива «пришлю видео».
+  Адресат перенесён в шапку героя одной строкой, без служебной карточки.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap&subset=cyrillic" rel="stylesheet">
+<style>
+:root{
+  --pine:#0f3d38; --pine-deep:#0a2b27; --ink:#1c2b28; --ink-soft:#41564f;
+  --mint:#e9f5ef; --mint-deep:#cfe9df; --mint-glow:#bfe6d6;
+  --paper:#fbf8f3; --paper-warm:#f4ede2;
+  --peri:#5b6ee1; --peri-deep:#3f4fc0; --peri-soft:#dfe4fb;
+  --amber:#f0a63c; --amber-deep:#c77f16; --amber-soft:#fdeed3;
+  --coral:#e4577b; --coral-soft:#fbdfe7;
+  --sky:#2f9ec7; --sky-soft:#d9eef7;
+  --success:#2f9e6e; --warning:#d98a1f; --danger:#d64560; --info:#2f9ec7;
+  --nav-h:68px;
+  --disp:'Unbounded',system-ui,sans-serif;
+  --body:'Golos Text',system-ui,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:var(--body);color:var(--ink);background:var(--paper);line-height:1.65;overflow-x:hidden}
+::selection{background:var(--peri);color:#fff}
+::-webkit-scrollbar{width:12px}
+::-webkit-scrollbar-track{background:var(--mint)}
+::-webkit-scrollbar-thumb{background:linear-gradient(var(--peri),var(--pine));border-radius:8px;border:3px solid var(--mint)}
+::-webkit-scrollbar-thumb:hover{background:var(--peri-deep)}
+*{scrollbar-width:thin;scrollbar-color:var(--peri) var(--mint)}
+
+.grain{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:.055;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* ---------- NAV ---------- */
+nav{position:fixed;top:0;left:0;right:0;height:var(--nav-h);z-index:50;display:flex;align-items:center;gap:16px;
+  padding:0 clamp(16px,4vw,44px);background:rgba(251,248,243,.88);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--mint-deep);transition:box-shadow .3s}
+nav.scrolled{box-shadow:0 8px 30px rgba(15,61,56,.12)}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--pine);font-family:var(--disp);font-weight:700;font-size:15px;white-space:nowrap}
+.brand .ant-badge{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--pine),var(--peri));display:grid;place-items:center;flex:none}
+.brand .ant-badge svg{width:20px;height:20px}
+.nav-links{display:flex;gap:4px;margin-left:auto}
+.nav-links a{font-size:14px;font-weight:600;color:var(--ink-soft);text-decoration:none;padding:8px 12px;border-radius:9px;transition:.2s}
+.nav-links a:hover{color:var(--pine);background:var(--mint)}
+.nav-links a[aria-current="true"]{color:var(--peri-deep);background:var(--peri-soft)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:var(--body);font-weight:700;font-size:14px;
+  padding:11px 18px;border-radius:12px;border:none;cursor:pointer;text-decoration:none;transition:.2s;line-height:1}
+.btn-primary{background:linear-gradient(135deg,var(--peri),var(--peri-deep));color:#fff;box-shadow:0 6px 18px rgba(63,79,192,.35)}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(63,79,192,.45)}
+.btn-ghost{background:transparent;color:var(--pine);border:2px solid var(--mint-deep)}
+.btn-ghost:hover{border-color:var(--peri);color:var(--peri-deep);background:var(--peri-soft)}
+.btn-amber{background:linear-gradient(135deg,var(--amber),var(--amber-deep));color:#fff;box-shadow:0 6px 18px rgba(199,127,22,.35)}
+.btn-amber:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(0) scale(.98)}
+.nav-cta{margin-left:8px}
+
+/* ---------- HERO ---------- */
+.hero{position:relative;min-height:92vh;display:flex;flex-direction:column;justify-content:center;
+  padding:calc(var(--nav-h) + 48px) clamp(16px,6vw,80px) 90px;background:var(--mint);overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-20%;z-index:0;
+  background:
+   radial-gradient(42% 55% at 18% 22%,rgba(91,110,225,.28),transparent 70%),
+   radial-gradient(38% 48% at 82% 30%,rgba(240,166,60,.30),transparent 70%),
+   radial-gradient(50% 60% at 60% 88%,rgba(47,158,110,.22),transparent 70%);
+  animation:aurora 16s ease-in-out infinite alternate}
+@keyframes aurora{0%{transform:translate(0,0) rotate(0deg)}100%{transform:translate(3%,4%) rotate(3deg)}}
+.hero-inner{position:relative;z-index:2;max-width:1060px}
+.kicker{font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--peri-deep);
+  display:inline-flex;align-items:center;gap:10px;background:rgba(255,255,255,.7);border:1px solid var(--peri-soft);padding:8px 14px;border-radius:999px}
+.kicker .dot{width:8px;height:8px;border-radius:50%;background:var(--success);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(47,158,110,.5)}50%{box-shadow:0 0 0 7px rgba(47,158,110,0)}}
+h1{font-family:var(--disp);font-weight:900;font-size:clamp(34px,6vw,72px);line-height:1.08;color:var(--pine);margin:26px 0 18px;letter-spacing:-.01em}
+h1 .grad{background:linear-gradient(100deg,var(--peri) 10%,var(--coral) 55%,var(--amber) 95%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-sub{font-size:clamp(17px,2.2vw,22px);max-width:660px;color:var(--ink-soft);font-weight:500}
+.hero-to{margin-top:16px;font-family:var(--mono);font-size:12.5px;color:var(--ink-soft)}
+.hero-to b{color:var(--pine);font-weight:600}
+.hero-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.chip{font-family:var(--mono);font-size:12.5px;font-weight:600;padding:8px 14px;border-radius:999px;border:1.5px solid}
+.chip.c1{color:var(--peri-deep);border-color:var(--peri);background:var(--peri-soft)}
+.chip.c2{color:var(--amber-deep);border-color:var(--amber);background:var(--amber-soft)}
+.chip.c3{color:var(--pine);border-color:var(--success);background:#ddf2e7}
+.chip.c4{color:var(--danger);border-color:var(--coral);background:var(--coral-soft)}
+.hero-motto{margin-top:40px;font-family:var(--disp);font-weight:700;font-size:clamp(15px,2vw,19px);color:var(--peri-deep);
+  border-left:4px solid var(--amber);padding-left:16px;max-width:560px}
+.scroll-cue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:2;font-family:var(--mono);font-size:12px;color:var(--ink-soft);display:flex;flex-direction:column;align-items:center;gap:6px}
+.scroll-cue .arr{animation:bob 1.6s infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
+
+/* ant trail */
+.ant-trail{position:relative;height:56px;background:var(--mint);overflow:hidden}
+.ant-trail svg.path{position:absolute;inset:0;width:100%;height:100%}
+.ant{position:absolute;width:22px;height:14px;offset-path:path('M -40 34 C 240 10, 480 52, 760 26 S 1240 40, 1560 22');offset-rotate:auto;animation:walk 14s linear infinite}
+.ant:nth-child(2){animation-delay:-2.4s}.ant:nth-child(3){animation-delay:-4.8s}.ant:nth-child(4){animation-delay:-7.2s}.ant:nth-child(5){animation-delay:-9.6s}.ant:nth-child(6){animation-delay:-12s}
+@keyframes walk{0%{offset-distance:0%}100%{offset-distance:100%}}
+@supports not (offset-path:path('M0 0 L1 1')){.ant{display:none}}
+
+/* ---------- LETTER GRID ---------- */
+.letter-wrap{max-width:1240px;margin:0 auto;padding:70px clamp(16px,4vw,44px) 40px;display:grid;grid-template-columns:320px 1fr;gap:44px;align-items:start}
+.side-card{position:sticky;top:calc(var(--nav-h) + 20px);background:#fff;border:1.5px solid var(--mint-deep);border-radius:20px;padding:26px;box-shadow:0 14px 40px rgba(15,61,56,.10)}
+.side-card h3{font-family:var(--disp);font-size:14px;font-weight:700;color:var(--pine);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.side-card .lede{font-size:13.5px;color:var(--ink-soft);margin-bottom:14px}
+.side-actions{display:flex;flex-direction:column;gap:10px}
+.side-row{display:flex;gap:10px;align-items:center;font-size:14px;padding:9px 0;border-bottom:1px dashed var(--mint-deep)}
+.side-row .k{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--ink-soft);min-width:70px;text-transform:uppercase;letter-spacing:.08em}
+.side-row a{color:var(--peri-deep);font-weight:600;text-decoration:none}
+.side-row a:hover{text-decoration:underline}
+.contents{margin-top:16px;border-top:1px dashed var(--mint-deep);padding-top:12px}
+.contents .ct{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:6px}
+.contents a{display:flex;gap:9px;align-items:center;font-size:13.5px;font-weight:600;color:var(--ink-soft);text-decoration:none;padding:6px 8px;border-radius:8px;transition:.15s}
+.contents a:hover{background:var(--mint);color:var(--pine)}
+.contents .n{font-family:var(--mono);font-size:10.5px;color:var(--amber-deep);min-width:18px}
+.side-note{margin-top:14px;font-size:12.5px;color:var(--ink-soft)}
+
+article{min-width:0}
+section.blk{scroll-margin-top:calc(var(--nav-h) + 16px);padding:34px 0;border-bottom:1px solid var(--mint-deep)}
+section.blk:last-child{border-bottom:none}
+.blk .num{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--amber-deep);letter-spacing:.16em}
+h2{font-family:var(--disp);font-weight:700;font-size:clamp(22px,3vw,32px);color:var(--pine);margin:8px 0 18px;line-height:1.2}
+.blk p{font-size:16.5px;margin-bottom:16px;max-width:70ch}
+.blk p strong{color:var(--pine)}
+.blk a.inline{color:var(--peri-deep);font-weight:600;text-decoration:none;border-bottom:2px solid var(--peri-soft);transition:.2s}
+.blk a.inline:hover{border-color:var(--peri);background:var(--peri-soft)}
+.net-note{display:block;font-size:13px;color:var(--ink-soft);margin-top:-8px;margin-bottom:16px}
+.pull{margin:22px 0;padding:20px 24px;border-radius:16px;background:linear-gradient(120deg,var(--peri-soft),var(--mint));border-left:5px solid var(--peri);font-weight:600;color:var(--pine);font-size:16px}
+.pull small{display:block;font-family:var(--mono);font-size:11.5px;color:var(--ink-soft);margin-top:8px;font-weight:400}
+
+.rv{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
+.rv.on{opacity:1;transform:none}
+
+/* ---------- DIALOG PLAYER ---------- */
+.player{margin:26px 0;background:var(--pine-deep);border-radius:20px;overflow:hidden;box-shadow:0 20px 50px rgba(10,43,39,.35)}
+.player-head{display:flex;align-items:center;gap:12px;padding:16px 20px;background:rgba(255,255,255,.05);border-bottom:1px solid rgba(255,255,255,.08);flex-wrap:wrap}
+.player-head .t{font-family:var(--disp);font-size:13px;font-weight:700;color:var(--mint);letter-spacing:.04em}
+.player-head .rec{font-family:var(--mono);font-size:11px;color:var(--amber);display:flex;align-items:center;gap:6px}
+.player-head .rec i{width:8px;height:8px;border-radius:50%;background:var(--coral);animation:pulse 1.4s infinite}
+.player-ctrl{margin-left:auto;display:flex;gap:8px}
+.pbtn{font-family:var(--mono);font-size:12px;font-weight:600;padding:8px 14px;border-radius:9px;border:1.5px solid rgba(255,255,255,.25);background:transparent;color:var(--mint);cursor:pointer;transition:.2s}
+.pbtn:hover{border-color:var(--amber);color:var(--amber)}
+.pbtn.solid{background:var(--amber);border-color:var(--amber);color:var(--pine-deep)}
+.pbtn.solid:hover{background:var(--amber-deep);color:#fff}
+.chat{padding:22px 20px;display:flex;flex-direction:column;gap:14px;min-height:280px}
+.msg{max-width:82%;padding:14px 18px;border-radius:16px;font-size:15px;line-height:1.55;opacity:0;transform:translateY(10px);transition:.35s}
+.msg.show{opacity:1;transform:none}
+.msg .who{display:block;font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px;opacity:.75}
+.msg.actor{align-self:flex-start;background:rgba(228,87,123,.16);border:1px solid rgba(228,87,123,.4);color:#ffd9e2;border-bottom-left-radius:4px}
+.msg.user{align-self:flex-end;background:rgba(91,110,225,.22);border:1px solid rgba(91,110,225,.55);color:#dfe4fb;border-bottom-right-radius:4px}
+.msg .cursor{display:inline-block;width:8px;height:15px;background:var(--amber);vertical-align:-2px;animation:blink .8s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.judge{margin:0 20px 22px;background:rgba(255,255,255,.06);border:1px solid rgba(240,166,60,.45);border-radius:16px;padding:18px;display:none}
+.judge.show{display:block;animation:jin .5s ease}
+@keyframes jin{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.judge h4{font-family:var(--disp);font-size:13px;color:var(--amber);font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.jrow{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-top:1px dashed rgba(255,255,255,.12);font-size:13.5px;color:var(--mint)}
+.jrow .ok{flex:none;width:22px;height:22px;border-radius:7px;background:var(--success);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+.jrow q{color:var(--amber);font-style:italic;quotes:'«' '»'}
+.judge .sum{margin-top:12px;font-family:var(--mono);font-size:12px;color:var(--mint-glow)}
+.player-foot{padding:12px 20px;font-family:var(--mono);font-size:11px;color:rgba(233,245,239,.6);border-top:1px solid rgba(255,255,255,.08)}
+
+/* ---------- METRICS ---------- */
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:24px 0}
+.metric{border-radius:16px;padding:20px 18px;border:1.5px solid;transition:.25s}
+.metric:hover{transform:translateY(-4px)}
+.metric .big{font-family:var(--disp);font-weight:900;font-size:30px;line-height:1}
+.metric .lbl{font-size:12.5px;font-weight:600;margin-top:8px;color:var(--ink-soft)}
+.m1{background:var(--peri-soft);border-color:var(--peri)}.m1 .big{color:var(--peri-deep)}
+.m2{background:var(--amber-soft);border-color:var(--amber)}.m2 .big{color:var(--amber-deep)}
+.m3{background:#ddf2e7;border-color:var(--success)}.m3 .big{color:var(--success)}
+.m4{background:var(--coral-soft);border-color:var(--coral)}.m4 .big{color:var(--danger)}
+
+/* ---------- IDEAS ---------- */
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:24px 0}
+.idea{border-radius:18px;padding:24px;border:1.5px solid var(--mint-deep);background:#fff;transition:.25s;position:relative}
+.idea:hover{transform:translateY(-5px);box-shadow:0 16px 36px rgba(15,61,56,.14)}
+.idea .ic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;margin-bottom:14px;font-size:22px}
+.idea h4{font-family:var(--disp);font-size:15.5px;font-weight:700;color:var(--pine);margin-bottom:8px}
+.idea p{font-size:14px;margin:0;color:var(--ink-soft)}
+.idea .tag{position:absolute;top:18px;right:18px;font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.1em;padding:4px 9px;border-radius:999px;text-transform:uppercase}
+.i1 .ic{background:var(--peri-soft)}.i1 .tag{background:var(--peri-soft);color:var(--peri-deep)}
+.i2 .ic{background:var(--amber-soft)}.i2 .tag{background:var(--amber-soft);color:var(--amber-deep)}
+.i3 .ic{background:var(--sky-soft)}.i3 .tag{background:var(--sky-soft);color:var(--info)}
+.i4{background:linear-gradient(135deg,var(--pine),var(--peri-deep));border-color:transparent}
+.i4 h4,.i4 p{color:var(--mint)}
+.i4 .ic{background:rgba(255,255,255,.14)}
+.idea a{display:inline-block;margin-top:12px;font-size:13px;font-weight:700;color:var(--peri-deep);text-decoration:none;border-bottom:2px solid var(--peri-soft)}
+.idea a:hover{border-color:var(--peri)}
+
+/* ---------- CTA / SIGN ---------- */
+.cta-box{margin:26px 0;padding:30px;border-radius:20px;background:linear-gradient(120deg,var(--mint),var(--peri-soft) 60%,var(--amber-soft));border:1.5px solid var(--mint-deep)}
+.cta-box .row{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.sign{margin-top:30px;font-size:16px}
+.sign .name{font-family:var(--disp);font-weight:700;font-size:20px;color:var(--pine)}
+.sign .contacts{font-family:var(--mono);font-size:13px;margin-top:8px;color:var(--ink-soft)}
+.sign .contacts a{color:var(--peri-deep);text-decoration:none;font-weight:600}
+.sign .contacts a:hover{text-decoration:underline}
+
+footer{background:var(--pine-deep);color:var(--mint);padding:44px clamp(16px,6vw,80px);margin-top:60px}
+footer .in{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between}
+footer .motto{font-family:var(--disp);font-weight:700;font-size:15px;color:var(--amber)}
+footer .ln{font-family:var(--mono);font-size:12px;color:rgba(233,245,239,.6)}
+footer a{color:var(--mint-glow);text-decoration:none}
+footer a:hover{color:var(--amber)}
+
+.toast{position:fixed;bottom:26px;left:50%;transform:translate(-50%,80px);z-index:80;background:var(--pine);color:var(--mint);
+  font-weight:600;font-size:14px;padding:14px 22px;border-radius:14px;box-shadow:0 16px 40px rgba(10,43,39,.4);
+  display:flex;gap:10px;align-items:center;transition:transform .4s cubic-bezier(.2,.9,.3,1.2);pointer-events:none}
+.toast.show{transform:translate(-50%,0)}
+.toast .tick{width:22px;height:22px;border-radius:7px;background:var(--success);display:grid;place-items:center;color:#fff;font-size:12px}
+
+@media (max-width:960px){
+  .letter-wrap{grid-template-columns:1fr;gap:26px}
+  .side-card{position:static}
+  .nav-links a:not(.keep){display:none}
+  .hero{min-height:80vh}
+}
+@media (max-width:560px){
+  .nav-links{display:none}
+  .nav-cta{margin-left:auto}
+  .msg{max-width:94%}
+  .player-ctrl{margin-left:0;width:100%}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .rv{opacity:1;transform:none}
+}
+@media print{
+  nav,.grain,.hero::before,.ant-trail,.scroll-cue,.player-ctrl,.side-actions,.toast,.cta-box .row{display:none!important}
+  body{background:#fff}
+  .hero{min-height:auto;padding:20px;background:#fff}
+  .letter-wrap{display:block;padding:0}
+  .side-card{position:static;box-shadow:none;border:1px solid #ccc;margin-bottom:20px}
+  .player{background:#fff;box-shadow:none;border:1px solid #ccc}
+  .msg.actor,.msg.user{color:#000;background:#f4f4f4;border-color:#ccc;opacity:1;transform:none}
+  .judge{display:block!important;background:#fff;border-color:#ccc}
+  .jrow,.judge .sum,.judge h4{color:#000}
+  .rv{opacity:1;transform:none}
+  footer{background:#fff;color:#000}
+}
+</style>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<nav id="nav">
+  <a class="brand" href="#top">
+    <span class="ant-badge"><svg viewBox="0 0 24 24" fill="none"><ellipse cx="7" cy="12" rx="3" ry="2.4" fill="#f0a63c"/><ellipse cx="12.5" cy="12" rx="2.2" ry="1.8" fill="#f0a63c"/><ellipse cx="17.5" cy="12" rx="2.8" ry="2.2" fill="#f0a63c"/><path d="M6 10 4 7M8 10 8 6.5M12 10.5 11 7M13.5 10.5 14.5 7M17 10 16 6.5M19 10 21 7M6 14 4 17M8 14 8 17.5M12 13.5 11 17M13.5 13.5 14.5 17M17 14 16 17.5M19 14 21 17" stroke="#e9f5ef" stroke-width="1.1" stroke-linecap="round"/><path d="M19.5 10.5 22 8.5M19.5 13.5 22 15.5" stroke="#e9f5ef" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+    Жамбал&nbsp;Хумаев
+  </a>
+  <div class="nav-links">
+    <a href="#letter" data-sec="letter">Суть</a>
+    <a href="#trainer" data-sec="trainer">Тренажёр</a>
+    <a href="#ideas" data-sec="ideas">Идеи</a>
+    <a href="#contact" data-sec="contact" class="keep">Контакты</a>
+  </div>
+  <a class="btn btn-primary nav-cta" href="mailto:zhambalkhumaev@yandex.ru?subject=Созвон%2020%E2%80%9330%20минут%20%C2%B7%20%D0%98%D0%98-%D1%82%D1%80%D0%B5%D0%BD%D0%B0%D0%B6%D1%91%D1%80%20%D0%B4%D0%BB%D1%8F%20Motivity">Предложить созвон</a>
+</nav>
+
+<header class="hero" id="top">
+  <div class="hero-inner">
+    <span class="kicker"><span class="dot"></span>Предложение · декабрь 2026</span>
+    <h1>ИИ-тренажёр диалогов<br>для <span class="grad">Motivity</span></h1>
+    <p class="hero-sub">Модуль практики, где навык отрабатывается в разговоре с «живым» собеседником и измеряется проверяемой оценкой — а не тестом на запоминание. Плюс ещё пара идей в рюкзаке.</p>
+    <p class="hero-to">Адресат: <b>продуктовая команда Motivity</b> · копия: <b>Иван Кузьмин</b> · автор: Жамбал Хумаев</p>
+    <div class="hero-chips">
+      <span class="chip c1">LLM-as-a-Judge</span>
+      <span class="chip c2">Геймификация</span>
+      <span class="chip c3">Golden Set + CI</span>
+      <span class="chip c4">Explainable AI</span>
+    </div>
+    <p class="hero-motto">«ИИ считает, а человек думает. От человека разумного — к человеку думающему»</p>
+  </div>
+  <div class="scroll-cue"><span>листайте предложение</span><span class="arr">↓</span></div>
+</header>
+
+<div class="ant-trail" aria-hidden="true">
+  <svg class="path" viewBox="0 0 1560 56" preserveAspectRatio="none"><path d="M -40 34 C 240 10, 480 52, 760 26 S 1240 40, 1560 22" stroke="#cfe9df" stroke-width="2" stroke-dasharray="3 7" fill="none"/></svg>
+  <svg class="ant" viewBox="0 0 24 14"><ellipse cx="6" cy="7" rx="3.4" ry="2.6" fill="#0f3d38"/><ellipse cx="12" cy="7" rx="2.4" ry="1.9" fill="#0f3d38"/><ellipse cx="18" cy="7" rx="3" ry="2.3" fill="#0f3d38"/><path d="M5 5 3 2M8 5 8 1.5M12 5 11 2M13 5 14 1.5M17 5 16 1.5M20 5 22 2M5 9 3 12M8 9 8 12.5M12 9 11 12M13 9 14 12.5M17 9 16 12.5M20 9 22 12" stroke="#0f3d38" stroke-width="1" stroke-linecap="round"/></svg>
+  <svg class="ant" viewBox="0 0 24 14"><ellipse cx="6" cy="7" rx="3.4" ry="2.6" fill="#3f4fc0"/><ellipse cx="12" cy="7" rx="2.4" ry="1.9" fill="#3f4fc0"/><ellipse cx="18" cy="7" rx="3" ry="2.3" fill="#3f4fc0"/><path d="M5 5 3 2M8 5 8 1.5M12 5 11 2M13 5 14 1.5M17 5 16 1.5M20 5 22 2M5 9 3 12M8 9 8 12.5M12 9 11 12M13 9 14 12.5M17 9 16 12.5M20 9 22 12" stroke="#3f4fc0" stroke-width="1" stroke-linecap="round"/></svg>
+  <svg class="ant" viewBox="0 0 24 14"><ellipse cx="6" cy="7" rx="3.4" ry="2.6" fill="#c77f16"/><ellipse cx="12" cy="7" rx="2.4" ry="1.9" fill="#c77f16"/><ellipse cx="18" cy="7" rx="3" ry="2.3" fill="#c77f16"/><path d="M5 5 3 2M8 5 8 1.5M12 5 11 2M13 5 14 1.5M17 5 16 1.5M20 5 22 2M5 9 3 12M8 9 8 12.5M12 9 11 12M13 9 14 12.5M17 9 16 12.5M20 9 22 12" stroke="#c77f16" stroke-width="1" stroke-linecap="round"/></svg>
+  <svg class="ant" viewBox="0 0 24 14"><ellipse cx="6" cy="7" rx="3.4" ry="2.6" fill="#0f3d38"/><ellipse cx="12" cy="7" rx="2.4" ry="1.9" fill="#0f3d38"/><ellipse cx="18" cy="7" rx="3" ry="2.3" fill="#0f3d38"/><path d="M5 5 3 2M8 5 8 1.5M12 5 11 2M13 5 14 1.5M17 5 16 1.5M20 5 22 2M5 9 3 12M8 9 8 12.5M12 9 11 12M13 9 14 12.5M17 9 16 12.5M20 9 22 12" stroke="#0f3d38" stroke-width="1" stroke-linecap="round"/></svg>
+  <svg class="ant" viewBox="0 0 24 14"><ellipse cx="6" cy="7" rx="3.4" ry="2.6" fill="#d64560"/><ellipse cx="12" cy="7" rx="2.4" ry="1.9" fill="#d64560"/><ellipse cx="18" cy="7" rx="3" ry="2.3" fill="#d64560"/><path d="M5 5 3 2M8 5 8 1.5M12 5 11 2M13 5 14 1.5M17 5 16 1.5M20 5 22 2M5 9 3 12M8 9 8 12.5M12 9 11 12M13 9 14 12.5M17 9 16 12.5M20 9 22 12" stroke="#d64560" stroke-width="1" stroke-linecap="round"/></svg>
+  <svg class="ant" viewBox="0 0 24 14"><ellipse cx="6" cy="7" rx="3.4" ry="2.6" fill="#3f4fc0"/><ellipse cx="12" cy="7" rx="2.4" ry="1.9" fill="#3f4fc0"/><ellipse cx="18" cy="7" rx="3" ry="2.3" fill="#3f4fc0"/><path d="M5 5 3 2M8 5 8 1.5M12 5 11 2M13 5 14 1.5M17 5 16 1.5M20 5 22 2M5 9 3 12M8 9 8 12.5M12 9 11 12M13 9 14 12.5M17 9 16 12.5M20 9 22 12" stroke="#3f4fc0" stroke-width="1" stroke-linecap="round"/></svg>
+</div>
+
+<div class="letter-wrap">
+  <aside class="side-card rv">
+    <h3>Связаться со мной</h3>
+    <p class="lede">20–30 минут созвона — покажу полный тренажёр вживую и обсудим первый сценарий для ваших клиентов.</p>
+    <div class="side-actions">
+      <a class="btn btn-primary" href="https://t.me/Zhambaleilo" target="_blank" rel="noopener">✈️ Написать в Telegram</a>
+      <a class="btn btn-amber" href="mailto:zhambalkhumaev@yandex.ru?subject=ИИ-тренажёр%20диалогов%20для%20Motivity">✉️ Написать письмо</a>
+      <button class="btn btn-ghost" id="copyLink">🔗 Скопировать ссылку для коллеги</button>
+    </div>
+    <div style="margin-top:14px">
+      <div class="side-row"><span class="k">Telegram</span><a href="https://t.me/Zhambaleilo" target="_blank" rel="noopener">@Zhambaleilo</a></div>
+      <div class="side-row"><span class="k">Почта</span><a href="mailto:zhambalkhumaev@yandex.ru">zhambalkhumaev@yandex.ru</a></div>
+      <div class="side-row"><span class="k">Телефон</span><a href="tel:+79299801690">+7 929 980-16-90</a></div>
+    </div>
+    <div class="contents">
+      <div class="ct">Внутри</div>
+      <a href="#letter"><span class="n">01</span>Суть предложения</a>
+      <a href="#trainer"><span class="n">02</span>Тренажёр и пример диалога</a>
+      <a href="#proof"><span class="n">03</span>Проверено на живых людях</a>
+      <a href="#econ"><span class="n">04</span>Экономика и бэкграунд</a>
+      <a href="#ideas"><span class="n">05</span>Идеи в рюкзаке</a>
+      <a href="#contact"><span class="n">06</span>Зачем мне команда</a>
+    </div>
+    <p class="side-note">Ссылку можно переслать коллеге — кнопка выше скопирует её в буфер.</p>
+  </aside>
+
+  <article>
+    <section class="blk rv" id="letter" data-nav="letter">
+      <span class="num">01 · СУТЬ</span>
+      <h2>Здравствуйте! Начну с комплимента — но честного</h2>
+      <p>Меня зовут <strong>Жамбал Хумаев</strong>. Я собираю ИИ-тренажёры и образовательные продукты: от идеи и проверки спроса до работающего прототипа и метрик. Пишу не с абстрактным «давайте внедрим ИИ», а с конкретным предложением — <strong>хочу зайти в вашу продуктовую команду и взять на себя AI-направление</strong>.</p>
+      <p>Ваш AI-ассистент уже снимает с методиста рутину: уроки из загруженных файлов, тесты, автопроверка развёрнутых ответов, перевод — и всё в базовой лицензии, с пометкой «Создано с ИИ» и логами. Это сильно.</p>
+      <div class="pull">А статья в вашем блоге от 27 ноября «ИИ в корпоративном обучении: от пилота к результату» — это, по сути, манифест того, как я работаю: один повторяющийся сценарий, проверка качества на сложных случаях, условия остановки пилота и честный счёт полного цикла затрат.<small>Читал и кивал. Поэтому и пишу.</small></div>
+    </section>
+
+    <section class="blk rv" id="trainer" data-nav="trainer">
+      <span class="num">02 · ТРЕНАЖЁР</span>
+      <h2>Тренировка диалога — то, что я уже собрал</h2>
+      <p>Среди сценариев в той статье есть тренировка диалога — «сыграть клиента по заданному сценарию». Это моя территория. Мой тренажёр <strong>«Лаборатория лидеров»</strong> устроен как разговор с живым собеседником: модель-«Актёр» ведёт диалог и реагирует на слова участника, а модель-«Судья» оценивает ответы по <strong>11 критериям</strong> и обязана подтвердить каждую оценку цитатой участника — никакой магии «поверьте на слово».</p>
+      <p>Стабильность оценок держу эталонным набором кейсов с ловушками и регрессионными тестами промптов в CI. Новые сценарии добавляются через CMS без правки кода — для платформы с 50+ модулями это, думаю, знакомая логика.</p>
+
+      <div class="player">
+        <div class="player-head">
+          <span class="t">ЛАБОРАТОРИЯ ЛИДЕРОВ</span>
+          <span class="rec"><i></i>пример диалога · запись</span>
+          <div class="player-ctrl">
+            <button class="pbtn solid" id="playBtn">▶ Показать диалог</button>
+            <button class="pbtn" id="speedBtn">1×</button>
+          </div>
+        </div>
+        <div class="chat" id="chat"></div>
+        <div class="judge" id="judge">
+          <h4>⚖️ Вердикт Судьи — каждая оценка подтверждена цитатой</h4>
+          <div class="jrow"><span class="ok">✓</span><span>Назвал эмоцию и не обесценил: <q>Слышу, что накипело, и не спорю с этим</q></span></div>
+          <div class="jrow"><span class="ok">✓</span><span>Взял ответственность за свой промах: <q>Я не открыл — моя ошибка</q></span></div>
+          <div class="jrow"><span class="ok">✓</span><span>Закрыл договорённостью с датой: <q>ты показываешь свой формат в пятницу</q></span></div>
+          <div class="sum">Итог: 9/11 критериев зачтены · отчёт собирается автоматически, без «оценки на глаз»</div>
+        </div>
+        <div class="player-foot">В открытом демо — сценарный каркас. Полная версия работает как общение с «живым» человеком — доступ предоставлю для встречи.</div>
+      </div>
+
+      <p>Открытое демо: <a class="inline" href="https://my-pro-skills.ru/play/index.html" target="_blank" rel="noopener">my-pro-skills.ru/play/index.html</a>. А вот что бывает, когда такие инструменты пробуют живые люди, ↓</p>
+    </section>
+
+    <section class="blk rv" id="proof" data-nav="trainer">
+      <span class="num">03 · ПРОВЕРЕНО НА ЖИВЫХ ЛЮДЯХ</span>
+      <h2>Не только моя оценка</h2>
+      <p>На заключительной очной встрече HR-сообщества в Санкт-Петербурге я прямо в зале провёл <strong>два эксперимента с агентами, собранными своими руками</strong>: один оценивал спрос на идеи участников, второй давал каждому проверить себя в разговоре с токсичным собеседником. Люди садились и пробовали — и это, на мой взгляд, лучший тест на «приживётся ли инструмент в команде».</p>
+      <p>Пост сообщества о встрече: <a class="inline" href="https://t.me/HR_education/2838?single" target="_blank" rel="noopener">HR — создаём будущее вместе</a>.</p>
+      <span class="net-note">Если ссылка не открывается в корпоративной сети — напишите мне в Telegram, пришлю видео и пост файлом.</span>
+      <p>Для Motivity я вижу это как <strong>модуль практики внутри обучения и адаптации</strong>: контент создаётся за минуты, а навык отрабатывается в диалоге и измеряется проверяемой оценкой — в вашей же логике прозрачности и аудита.</p>
+    </section>
+
+    <section class="blk rv" id="econ" data-nav="ideas">
+      <span class="num">04 · ЭКОНОМИКА И БЭКГРАУНД</span>
+      <h2>Считаю заранее, а не «по факту внедрения»</h2>
+      <div class="metrics">
+        <div class="metric m1"><div class="big">−<span data-count="30">0</span>%</div><div class="lbl">расход токенов: двухуровневая фильтрация + JSON Schema</div></div>
+        <div class="metric m2"><div class="big">−<span data-count="40">0</span>%</div><div class="lbl">время обработки типовых HR-запросов в ServiceNow</div></div>
+        <div class="metric m3"><div class="big"><span data-count="35">0</span>→<span data-count="20">0</span>%</div><div class="lbl">доля ошибок после геймификации обучения HR в JTI</div></div>
+        <div class="metric m4"><div class="big"><span data-count="200">0</span>+</div><div class="lbl">часов тренингов · 10+ стран · чат-бот Azure ~100 запросов/нед</div></div>
+      </div>
+      <p>За плечами четыре года в JTI: геймификация в глобальной программе обучения HR, база знаний и шаблоны ответов в ServiceNow, чат-бот на MS Azure для поиска внутренних инструкций. Привык доводить до цифр, а не до слайдов.</p>
+    </section>
+
+    <section class="blk rv" id="ideas" data-nav="ideas">
+      <span class="num">05 · ИДЕИ В РЮКЗАКЕ</span>
+      <h2>Готов привнести и другие идеи — актуальные для рынка</h2>
+      <p>Тренажёр — не единственное, что лежит в рюкзаке. Смотрю на запрос клиентов и собираю то, что закрывает их боль, а не то, что красиво смотрится в демо. Например:</p>
+      <div class="ideas">
+        <div class="idea i1"><span class="tag">найм</span><div class="ic">📄</div><h4>Парсер резюме</h4><p>Разбирал на мастер-классе для HR Education вместе с юридическими и техническими аспектами запуска — от промпта до ФЗ-152.</p></div>
+        <div class="idea i2"><span class="tag">геймификация</span><div class="ic">🐜</div><h4>Муравьиная ферма</h4><p>Игровая ИИ-симуляция команды: решения игрока двигают настроение, доверие и продуктивность. Прогресс живёт между сессиями.</p><a href="https://my-pro-skills.ru/play/ant_farm.html" target="_blank" rel="noopener">Открыть демо →</a></div>
+        <div class="idea i3"><span class="tag">аналитика</span><div class="ic">📡</div><h4>Market Intel</h4><p>Агент оценки спроса на мини-продукты до разработки: потенциал 0–100, сегменты с дословными цитатами болей, гипотезы офферов.</p><a href="https://my-pro-skills.ru/intel/index.html" target="_blank" rel="noopener">Открыть демо →</a></div>
+        <div class="idea i4"><div class="ic">🧭</div><h4>…и дальше — по запросу клиентов</h4><p>Не обязательно именно эти. Сначала боль и цифры, потом инструмент — а не наоборот.</p></div>
+      </div>
+    </section>
+
+    <section class="blk rv" id="contact" data-nav="contact">
+      <span class="num">06 · ЗАЧЕМ МНЕ КОМАНДА</span>
+      <h2>Хочу зайти в команду, а не остаться подрядчиком</h2>
+      <p>Мне интересно взять направление AI-практики <strong>от гипотезы и пилота на одном вашем клиенте до модуля платформы</strong>. Предлагаю 20–30 минут созвона: покажу полный тренажёр вживую и обсудим первый сценарий — например, сложный разговор с клиентом для ваших ритейл- и HoReCa-клиентов.</p>
+      <div class="cta-box">
+        <strong style="font-family:var(--disp);color:var(--pine)">Как со мной связаться</strong>
+        <div class="row">
+          <a class="btn btn-primary" href="https://t.me/Zhambaleilo" target="_blank" rel="noopener">✈️ @Zhambaleilo</a>
+          <a class="btn btn-amber" href="mailto:zhambalkhumaev@yandex.ru?subject=ИИ-тренажёр%20диалогов%20для%20Motivity">✉️ zhambalkhumaev@yandex.ru</a>
+          <a class="btn btn-ghost" href="tel:+79299801690">📞 +7 929 980-16-90</a>
+        </div>
+      </div>
+      <div class="sign">
+        <div>С уважением,</div>
+        <div class="name">Жамбал Хумаев</div>
+        <div class="contacts">Telegram <a href="https://t.me/Zhambaleilo" target="_blank" rel="noopener">@Zhambaleilo</a> · <a href="mailto:zhambalkhumaev@yandex.ru">zhambalkhumaev@yandex.ru</a> · <a href="tel:+79299801690">+7 929 980-16-90</a> · <a href="https://my-pro-skills.ru" target="_blank" rel="noopener">my-pro-skills.ru</a></div>
+      </div>
+    </section>
+  </article>
+</div>
+
+<footer>
+  <div class="in">
+    <span class="motto">ИИ считает, а человек думает.</span>
+    <span class="ln">© 2026 Жамбал Хумаев · My Pro Skills · страница подготовлена для продуктовой команды Motivity</span>
+    <span class="ln"><a href="#top">наверх ↑</a></span>
+  </div>
+</footer>
+
+<div class="toast" id="toast"><span class="tick">✓</span><span id="toastMsg">Ссылка скопирована</span></div>
+
+<script>
+(function(){
+"use strict";
+var toast=document.getElementById('toast'),toastMsg=document.getElementById('toastMsg'),toastT=null;
+function showToast(m){toastMsg.textContent=m;toast.classList.add('show');clearTimeout(toastT);toastT=setTimeout(function(){toast.classList.remove('show')},2600);}
+
+function copyLink(){
+  var url=location.href;
+  function done(){showToast('Ссылка скопирована — можно переслать коллеге');}
+  function fallback(){
+    var ta=document.createElement('textarea');ta.value=url;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');done();}catch(e){showToast('Не удалось скопировать — скопируйте адрес из строки браузера');}
+    document.body.removeChild(ta);
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(done,fallback);}else{fallback();}
+}
+document.getElementById('copyLink').addEventListener('click',copyLink);
+
+var nav=document.getElementById('nav');
+window.addEventListener('scroll',function(){nav.classList.toggle('scrolled',window.scrollY>10);},{passive:true});
+var links=document.querySelectorAll('.nav-links a[data-sec]');
+var secMap={};
+document.querySelectorAll('[data-nav]').forEach(function(s){var k=s.getAttribute('data-nav');if(!secMap[k])secMap[k]=[];secMap[k].push(s);});
+if('IntersectionObserver' in window){
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(e.isIntersecting){
+        var k=e.target.getAttribute('data-nav');
+        links.forEach(function(a){a.setAttribute('aria-current',a.getAttribute('data-sec')===k?'true':'false');});
+      }
+    });
+  },{rootMargin:'-40% 0px -55% 0px'});
+  Object.keys(secMap).forEach(function(k){secMap[k].forEach(function(s){io.observe(s);});});
+  var ro=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('on');ro.unobserve(e.target);}});},{threshold:.12});
+  document.querySelectorAll('.rv').forEach(function(el){ro.observe(el);});
+  var co=new IntersectionObserver(function(es){es.forEach(function(e){
+    if(!e.isIntersecting)return;co.unobserve(e.target);
+    var el=e.target,end=parseInt(el.getAttribute('data-count'),10),t0=null;
+    function step(t){if(!t0)t0=t;var p=Math.min((t-t0)/900,1);el.textContent=Math.round(end*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(step);}
+    requestAnimationFrame(step);
+  });},{threshold:.5});
+  document.querySelectorAll('[data-count]').forEach(function(el){co.observe(el);});
+}else{
+  document.querySelectorAll('.rv').forEach(function(el){el.classList.add('on');});
+  document.querySelectorAll('[data-count]').forEach(function(el){el.textContent=el.getAttribute('data-count');});
+}
+
+var DIALOG=[
+ {who:'actor',name:'Актёр · сотрудник',text:'Опять вы за своё. Я эти отчёты сто лет делаю, и всем норм. Может, вы сначала сами разберётесь, что вам надо?'},
+ {who:'user',name:'Участник · руководитель',text:'Слышу, что накипело, и не спорю с этим. Давай разберёмся вместе: что именно в отчётах сейчас мешает тебе?'},
+ {who:'actor',name:'Актёр · сотрудник',text:'Мешает то, что меня никто не спрашивает. Я в прошлый раз предложил короче формат — вы даже не открыли файл.'},
+ {who:'user',name:'Участник · руководитель',text:'Справедливо. Я не открыл — моя ошибка. Предлагаю так: ты показываешь свой формат в пятницу, и мы решаем вместе. Идёт?'}
+];
+var chat=document.getElementById('chat'),judge=document.getElementById('judge'),
+    playBtn=document.getElementById('playBtn'),speedBtn=document.getElementById('speedBtn'),
+    speed=1,timers=[],playing=false;
+function clearTimers(){timers.forEach(clearTimeout);timers=[];}
+function later(fn,ms){timers.push(setTimeout(fn,ms/speed));}
+function reset(){clearTimers();chat.innerHTML='';judge.classList.remove('show');playing=false;playBtn.textContent='▶ Показать диалог';}
+function play(){
+  reset();playing=true;playBtn.textContent='⟲ Ещё раз';
+  var delay=200;
+  DIALOG.forEach(function(m){
+    later(function(){
+      var div=document.createElement('div');div.className='msg '+m.who;
+      div.innerHTML='<span class="who">'+m.name+'</span><span class="txt"></span><span class="cursor"></span>';
+      chat.appendChild(div);requestAnimationFrame(function(){div.classList.add('show');});
+      var txt=div.querySelector('.txt'),cur=div.querySelector('.cursor'),i=0;
+      function type(){
+        if(i<=m.text.length){txt.textContent=m.text.slice(0,i);i++;later(type,16);}
+        else{cur.remove();}
+      }
+      type();
+    },delay);
+    delay+=m.text.length*16+650;
+  });
+  later(function(){judge.classList.add('show');playing=false;playBtn.textContent='⟲ Ещё раз';},delay+200);
+}
+playBtn.addEventListener('click',play);
+speedBtn.addEventListener('click',function(){speed=speed===1?2:1;speedBtn.textContent=speed+'×';if(playing)play();});
+reset();
+})();
+</script>
+</body>
+</html>
