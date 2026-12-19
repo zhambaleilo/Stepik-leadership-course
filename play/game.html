@@ -261,6 +261,10 @@
     .avatar { width: 34px; height: 34px; border-radius: 50%; background: #d6604a; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
     .chat-head b { display: block; font-size: 14px; line-height: 1.2; }
     .chat-head small { color: #2d7a3f; font-size: 12px; font-weight: 600; }
+    .voice-switch { margin-left: auto; flex: none; border: 1px solid #b9cbc3; background: #fff; color: #3d5149; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .voice-switch[aria-checked="true"] { background: var(--teal-d); border-color: var(--teal-d); color: #fff; }
+    .voice-switch:disabled { opacity: .55; cursor: default; }
+    .voice-switch:focus-visible { outline: 3px solid #0b7d71; outline-offset: 2px; }
     #chatMessages { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px; background: #eaf1ee; }
     .message { max-width: 82%; padding: 9px 13px 6px; border-radius: 14px; font-size: 14.5px; line-height: 1.5; animation: msgin .25s ease-out; overflow-wrap: anywhere; }
     @keyframes msgin { from { opacity: 0; transform: translateY(8px); } }
@@ -653,6 +657,8 @@
 
     // 3. ВЫБОР СЦЕНАРИЯ И ЗАПУСК (теперь асинхронный, со списанием через RPC)
     async function selectScenario(scenarioId) {
+      stopVoice();
+      if (voiceOn && !voiceDown) unlockVoice();   // клик по сценарию — жест пользователя, пока он не истёк
       // 1. Вызываем start-game для атомарного списания и создания записи в БД
       const startRes = await fetch(`${API_BASE}/api/start-game`, {
         method: 'POST',
@@ -695,6 +701,8 @@
       const chatMessages = document.getElementById('chatMessages');
       chatMessages.innerHTML = '';
       addMessageToChat('assistant', scenario.initialMessage);
+      syncVoiceSwitch();
+      speakReply(scenario.initialMessage);
     }
 
     async function sendMessage() {
@@ -705,6 +713,9 @@
       const sendBtn = document.getElementById('sendBtn');
       sendBtn.disabled = true;
       input.disabled = true;
+
+      stopVoice();
+      if (voiceOn && !voiceDown) unlockVoice();
 
       chatHistory.push({ role: 'user', content: message });
       addMessageToChat('user', message);
@@ -737,6 +748,7 @@
         if (data.ai_response) {
           chatHistory.push({ role: 'assistant', content: data.ai_response });
           addMessageToChat('assistant', data.ai_response);
+          speakReply(data.ai_response);
 
           applyElements(data.updated_elements);
         } else if (data.error) {
@@ -796,6 +808,64 @@
       if (input) input.placeholder = touchInput() ? 'Напишите ответ' : 'Напишите ответ. Enter отправляет, Shift+Enter переносит строку';
     }
 
+    // --- Голосовой слой: текст на экране остаётся всегда, голос включается отдельно и по умолчанию выключен ---
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    const voiceAudio = new Audio();
+    let voiceOn = false;
+    try { voiceOn = localStorage.getItem('gameVoice') === 'on'; } catch (e) {}
+    let voiceDown = false;   // сервис голоса недоступен: остаёмся на тексте
+    let voiceSeq = 0;
+    let voiceUrl = null;
+
+    function syncVoiceSwitch() {
+      const b = document.getElementById('voiceSwitch');
+      if (!b) return;
+      b.setAttribute('aria-checked', voiceOn && !voiceDown ? 'true' : 'false');
+      b.disabled = voiceDown;
+      b.textContent = voiceDown ? 'Голос недоступен' : (voiceOn ? 'Голос: вкл' : 'Голос: выкл');
+    }
+    function releaseVoiceUrl() { if (voiceUrl) { URL.revokeObjectURL(voiceUrl); voiceUrl = null; } }
+    function stopVoice() {
+      voiceSeq++;
+      try { voiceAudio.pause(); } catch (e) {}
+      releaseVoiceUrl();
+    }
+    // Браузер разрешает звук после жеста пользователя; «разогреваем» плеер тихим файлом в момент клика
+    function unlockVoice() { try { voiceAudio.src = SILENT_WAV; voiceAudio.play().catch(() => {}); } catch (e) {} }
+    function toggleVoice() {
+      voiceOn = !voiceOn;
+      voiceDown = false;
+      try { localStorage.setItem('gameVoice', voiceOn ? 'on' : 'off'); } catch (e) {}
+      if (voiceOn) unlockVoice(); else stopVoice();
+      syncVoiceSwitch();
+    }
+    voiceAudio.addEventListener('ended', releaseVoiceUrl);
+
+    async function speakReply(text) {
+      if (!voiceOn || voiceDown || !text || !currentScenarioId) return;
+      const my = ++voiceSeq;
+      try {
+        const res = await fetch(`${API_BASE}/api/voice`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-access-code': userCode },
+          body: JSON.stringify({ scenario_id: currentScenarioId, text })
+        });
+        if (!res.ok) {
+          // 503/404 — голос не настроен или сервис лёг: выключаем слой до перезагрузки. 429 и прочее — пропускаем одну реплику.
+          if (res.status === 503 || res.status === 404) { voiceDown = true; syncVoiceSwitch(); }
+          return;
+        }
+        const blob = await res.blob();
+        if (my !== voiceSeq || !voiceOn) return;   // пока ждали, игрок написал дальше или выключил голос
+        releaseVoiceUrl();
+        voiceUrl = URL.createObjectURL(blob);
+        voiceAudio.src = voiceUrl;
+        await voiceAudio.play();
+      } catch (e) {
+        console.warn('voice skipped:', e && e.message);
+      }
+    }
+
     function addMessageToChat(role, content) {
       const chatMessages = document.getElementById('chatMessages');
       const messageDiv = document.createElement('div');
@@ -824,6 +894,7 @@
     }
 
     async function finishDialogue() {
+      stopVoice();
       const userMessages = chatHistory.filter(m => m.role === 'user').length;
 
       if (userMessages < 2) {
@@ -1008,7 +1079,7 @@
 
     const BODIES = {
       chat: () => `
-        <div class="chat-head"><div class="avatar" id="chatAvatar">?</div><div><b id="chatPersona">Сотрудник</b><small>● в сети</small></div></div>
+        <div class="chat-head"><div class="avatar" id="chatAvatar">?</div><div><b id="chatPersona">Сотрудник</b><small>● в сети</small></div><button type="button" class="voice-switch" id="voiceSwitch" role="switch" aria-checked="false" onclick="toggleVoice()" title="Озвучивать ответы сотрудника. Текст на экране остаётся всегда.">Голос: выкл</button></div>
         <div id="chatMessages" role="log" aria-live="polite"></div>
         <div class="chat-input-area">
           <textarea id="chatInput" rows="1" placeholder="Напишите ответ" onkeydown="handleKeyDown(event)" oninput="autosizeInput()" autocomplete="off" aria-label="Ваш ответ"></textarea>
