@@ -247,6 +247,14 @@
     .band-demo .final-summary .alt { color: #4a5a54; }
     .band-demo .btn-retry { border-color: #0b6f64; color: #0b4f47; border-radius: 10px; font-family: inherit; }
     .band-demo .btn-retry:hover { background: #e3f4f1; }
+    /* Озвучка Алексея: заготовленные файлы play/audio/. Если файлов нет, элементы скрыты (.no-voice) */
+    .voice-toggle { margin-left: auto; display: inline-flex; align-items: center; padding: 6px 12px; border: 1.5px solid #0b6f64; border-radius: 999px; background: #fff; color: #0b4f47; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .voice-toggle:hover { background: #e3f4f1; }
+    .voice-toggle[aria-pressed="false"] { border-color: #94a3b8; color: #475569; background: #f8fafc; }
+    .voice-play { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: 8px; padding: 0; border: 1px solid #0b6f64; border-radius: 50%; background: #fff; color: #0b4f47; font-size: 10px; line-height: 1; cursor: pointer; vertical-align: middle; }
+    .voice-play:hover { background: #e3f4f1; }
+    .voice-toggle:focus-visible, .voice-play:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+    .no-voice .voice-toggle, .no-voice .voice-play { display: none; }
     .band-demo .next-steps-box { background: #eef3f0; border-color: #d6e1db; }
     .band-demo .features-list { padding-left: 0; margin: 0; }
     .band-demo .cta-btn-demo { background: #0b6f64; border-radius: 10px; }
@@ -310,7 +318,7 @@
 
   <main>
     <!-- БЛОК 1: ДЕМО -->
-    <section class="band band-demo" id="demo" aria-labelledby="demoTitle">
+    <section class="band band-demo no-voice" id="demo" aria-labelledby="demoTitle">
      <div class="wrap">
       <div class="band-head"><span class="step-num" aria-hidden="true">1</span><div><h2 id="demoTitle">Попробуйте демо</h2><p>Короткая сцена: выберите реплику и посмотрите, как отреагирует сотрудник.</p></div></div>
     <div class="demo-section">
@@ -323,10 +331,11 @@
               <h3>Алексей · Ведущий разработчик</h3>
               <div class="status-dot">В сети</div>
             </div>
+            <button type="button" class="voice-toggle" id="voiceToggle" aria-pressed="true" onclick="toggleVoice()">Звук: вкл</button>
           </div>
           
           <div class="messages-area" id="messages">
-            <div class="msg-row ai"><div class="bubble">Я всё, я не могу это делать, у меня ничего не получается. Просто нет сил.</div></div>
+            <div class="msg-row ai"><div class="bubble">Я всё, я не могу это делать, у меня ничего не получается. Просто нет сил.<button type="button" class="voice-play" data-voice="alexey_open.mp3" aria-label="Прослушать реплику Алексея">▶</button></div></div>
           </div>
           
           <div class="input-zone">
@@ -510,8 +519,50 @@
     };
     const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
     const plain = t => String(t).replace(/^[^\wА-Яа-яЁё«]+\s*/, '');
+    // === Озвучка Алексея: готовые файлы в play/audio/, запросов к серверу нет ===
+    const VOICE_DIR = 'audio/';
+    const VOICE = { open: 'alexey_open.mp3', t1E: 'alexey_t1_e.mp3', t1T: 'alexey_t1_t.mp3', t2EE: 'alexey_t2_ee.mp3', t2TE: 'alexey_t2_te.mp3', ok: 'alexey_ok.mp3' };
+    // Ход 1: реплика зависит от ответа руководителя. Ход 2: от пары ответов (path = ответ в ходе 1, type = ответ в ходе 2).
+    function voiceFile(turn, path, type) {
+      if (turn === 1) return type === 'E' ? VOICE.t1E : VOICE.t1T;
+      if (type === 'E') return path === 'E' ? VOICE.t2EE : VOICE.t2TE;
+      return VOICE.ok; // «Хорошо.» после давления, в обеих ветках
+    }
+    const voiceEl = new Audio();
+    voiceEl.preload = 'auto';
+    let voiceOn = true;
+    try { voiceOn = localStorage.getItem('demoVoice') !== 'off'; } catch (_) {}
+    function stopVoice() { voiceEl.pause(); try { voiceEl.currentTime = 0; } catch (_) {} }
+    function playVoice(file, force) {
+      if (!file || (!voiceOn && !force)) return;
+      stopVoice();
+      voiceEl.src = VOICE_DIR + file;
+      const p = voiceEl.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+    function syncVoiceToggle() {
+      const b = document.getElementById('voiceToggle');
+      b.setAttribute('aria-pressed', String(voiceOn));
+      b.textContent = voiceOn ? 'Звук: вкл' : 'Звук: выкл';
+    }
+    function toggleVoice() {
+      voiceOn = !voiceOn;
+      try { localStorage.setItem('demoVoice', voiceOn ? 'on' : 'off'); } catch (_) {}
+      if (!voiceOn) stopVoice();
+      syncVoiceToggle();
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       INITIAL_MESSAGES = document.getElementById('messages').innerHTML;
+      syncVoiceToggle();
+      document.getElementById('messages').addEventListener('click', e => {
+        const b = e.target.closest('.voice-play');
+        if (b) playVoice(b.dataset.voice, true);
+      });
+      // Элементы озвучки показываем только если файлы действительно лежат в репозитории
+      fetch(VOICE_DIR + VOICE.open, { method: 'HEAD' })
+        .then(r => { if (r.ok) document.getElementById('demo').classList.remove('no-voice'); })
+        .catch(() => {});
       renderHints();
       const dlg = document.getElementById('refDlg');
       dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
@@ -543,11 +594,13 @@
 
     function handleAction(type) {
       if (state.turn > 2) return;
+      stopVoice();
       const msgs = document.getElementById('messages');
       const hints = document.getElementById('hints');
       const data = state.turn === 1 ? scenario.turn1[type] : scenario.turn2[state.path][type];
       
       if (state.turn === 1) state.path = type;
+      const vf = voiceFile(state.turn, state.path, type);
       state.choices.push(type);
       
       const msgDiv = document.createElement('div');
@@ -568,9 +621,10 @@
       setTimeout(() => {
         const aiMsg = document.createElement('div');
         aiMsg.className = 'msg-row ai';
-        aiMsg.innerHTML = `<div class="bubble">${data.aiResponse}</div>`;
+        aiMsg.innerHTML = `<div class="bubble">${data.aiResponse}<button type="button" class="voice-play" data-voice="${vf}" aria-label="Прослушать реплику Алексея">▶</button></div>`;
         msgs.appendChild(aiMsg);
         msgs.scrollTop = msgs.scrollHeight;
+        playVoice(vf);
         
         state.turn++;
         if (state.turn <= 2) {
@@ -624,6 +678,7 @@
     }
 
     function resetDemo() {
+      stopVoice();
       state = { turn: 1, path: null, stress: START.stress, trust: START.trust, choices: [], feedback: [] };
       const msgs = document.getElementById('messages'), hints = document.getElementById('hints');
       msgs.innerHTML = INITIAL_MESSAGES; msgs.scrollTop = 0;
