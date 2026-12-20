@@ -119,6 +119,13 @@
     .scenario-card h3 { font-size: 18px; margin-bottom: 6px; }
     .scenario-card .role { font-size: 12px; text-transform: uppercase; color: var(--primary); font-weight: 700; letter-spacing: 0.05em; margin-bottom: 12px; }
     .scenario-card p { font-size: 14px; color: var(--text-muted); line-height: 1.5; }
+    .scenario-card .role .level { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #eef2f7; color: #475569; font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
+    .scenario-card .sc-block { margin-top: 12px; }
+    .scenario-card .sc-label { font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 3px; }
+    .scenario-card .sc-block p { margin: 0; }
+    .scenario-card .sc-goal { color: #1e293b; }
+    .scenario-card .sc-skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .scenario-card .sc-skills span { padding: 3px 10px; border-radius: 999px; background: #e6f4f1; color: #0b5d54; font-size: 12.5px; font-weight: 600; }
     #resultsScreen .window {
       width: 100%;
       max-width: 900px;
@@ -470,6 +477,10 @@
         title: 'Выгоревший Алексей',
         role: 'Ведущий разработчик',
         desc: 'Алексей работает без выходных и теряет мотивацию. Ваша задача — провести разговор, не усугубив выгорание, и найти рабочее решение.',
+        goal: 'Провести поддерживающую беседу, снизить эмоциональный накал и договориться о плане действий на понедельник.',
+        learningGoal: 'Отработать активное слушание и поддержку человека в эмоциональном срыве: сначала признать состояние, потом искать решение.',
+        skills: ['Активное слушание', 'Валидация эмоций', 'Конкретный следующий шаг'],
+        difficulty: 'medium',
         initialMessage: 'Я всё, я не могу это делать, у меня ничего не получается. Просто нет сил.'
       }
     ];
@@ -590,11 +601,15 @@
     async function renderScenarios() {
       SCENARIOS = await loadScenarios();
       const container = document.getElementById('scenarioList');
+      const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const LEVELS = { easy: 'Лёгкий', medium: 'Средний', hard: 'Сложный' };
       container.innerHTML = SCENARIOS.map(scenario => `
-        <div class="scenario-card" onclick="selectScenario('${scenario.id}')">
-          <h3>${scenario.title}</h3>
-          <div class="role">${scenario.role}</div>
-          <p>${scenario.desc}</p>
+        <div class="scenario-card" onclick="selectScenario('${esc(scenario.id)}')">
+          <h3>${esc(scenario.title)}</h3>
+          <div class="role">${esc(scenario.role)}${LEVELS[scenario.difficulty] ? `<span class="level">${LEVELS[scenario.difficulty]}</span>` : ''}</div>
+          <div class="sc-block"><div class="sc-label">Ситуация</div><p>${esc(scenario.desc)}</p></div>
+          ${scenario.goal ? `<div class="sc-block"><div class="sc-label">Что нужно сделать</div><p class="sc-goal">${esc(scenario.goal)}</p></div>` : ''}
+          ${scenario.learningGoal || (scenario.skills && scenario.skills.length) ? `<div class="sc-block"><div class="sc-label">Чему учимся</div>${scenario.learningGoal ? `<p>${esc(scenario.learningGoal)}</p>` : ''}${scenario.skills && scenario.skills.length ? `<div class="sc-skills">${scenario.skills.map(k => `<span>${esc(k)}</span>`).join('')}</div>` : ''}</div>` : ''}
         </div>
       `).join('');
     }
