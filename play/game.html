@@ -148,6 +148,15 @@
     .score-value { font-size: 42px; font-weight: 800; }
     .score-label { font-size: 14px; font-weight: 600; color: var(--text-muted); }
     .goe-line { font-size: 18px; font-weight: 700; color: var(--success); }
+    .score-detail { margin-top: 14px; font-size: 15px; font-weight: 600; color: #1e293b; }
+    .goe-line { margin-top: 6px; }
+    .goe-note { margin: 4px auto 0; max-width: 520px; font-size: 13px; line-height: 1.45; color: var(--text-muted); }
+    .score-help { margin: 14px auto 0; max-width: 560px; text-align: left; font-size: 13.5px; line-height: 1.5; color: #334155; background: #f1f5f9; border-radius: 10px; padding: 10px 14px; }
+    .score-help summary { cursor: pointer; font-weight: 700; }
+    .score-help summary:focus-visible { outline: 3px solid #0b7d71; outline-offset: 2px; border-radius: 4px; }
+    .score-help ul { margin: 8px 0 2px 18px; }
+    .score-help li { margin-top: 6px; }
+    .block-score { margin-left: 8px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
     .block-title {
       font-size: 12px;
       text-transform: uppercase;
@@ -453,15 +462,28 @@
           <span class="score-value" id="scoreValue">0%</span>
           <span class="score-label">База</span>
         </div>
-        <div class="goe-line" id="goeLine">Исполнение (GOE): +0 из +0</div>
+        <div class="score-detail" id="baseLine"></div>
+        <div class="goe-line" id="goeLine"></div>
+        <div class="goe-note" id="goeNote">Исполнение (GOE) — отдельная шкала. Она не прибавляется к базе, поэтому процент базы не бывает больше 100%.</div>
+        <details class="score-help">
+          <summary>Как считаются баллы</summary>
+          <ul>
+            <li>Каждый критерий получает от 0 до 2 баллов: 0 — не проявлено или ошибка, 1 — частично, 2 — уверенно, с дословной цитатой из вашей реплики.</li>
+            <li><b>База</b> (круг) — безопасный разговор: без обесценивания, с признанием чувств, фокусом на решении и конкретным шагом. Процент = набранные баллы ÷ максимум (2 балла × число оценённых критериев) × 100%.</li>
+            <li><b>Исполнение (GOE)</b> — техники мастерства: активное слушание, «Да, и…», переформулирование и т. п. Баллы считаются так же, но это отдельная шкала: в процент базы они не входят и сверх 100% его не поднимают.</li>
+            <li><b>N/A</b> — критерий не оценивался, потому что для него не было повода (например, сотрудник не хамил). В сумму он не входит.</li>
+            <li>В коротком разговоре с малым числом реплик высший балл 2 ограничивается до 1, кроме критериев «без обесценивания» и «удержание границ».</li>
+            <li>Состояние сотрудника (стресс и доверие) считается на 60% по базе и на 40% по общему результату базы и исполнения вместе.</li>
+          </ul>
+        </details>
         <p id="summaryText" style="margin-top: 16px; color: var(--text-muted); line-height: 1.6;"></p>
         <div class="outcome" id="outcomeBox"></div>
       </div>
 
-      <div class="block-title">🛡️ База: минимум безопасного разговора</div>
+      <div class="block-title">🛡️ База: минимум безопасного разговора<span class="block-score" id="baseBlockScore"></span></div>
       <div class="criteria-grid" id="baseCriteria"></div>
 
-      <div class="block-title">🚀 Исполнение: техники и мастерство (GOE)</div>
+      <div class="block-title">🚀 Исполнение: техники и мастерство (GOE)<span class="block-score" id="goeBlockScore"></span></div>
       <div class="criteria-grid" id="goeCriteria"></div>
 
       <button class="btn btn-primary" style="width: 100%; margin-top: 32px;" onclick="location.reload()">🔄 Пройти другой сценарий</button>
@@ -1134,7 +1156,7 @@
           goe_score: evaluation.goe_score,
           goe_max: evaluation.goe_max,
           total_score: evaluation.total_score,
-          max_score: evaluation.total_max,
+          max_score: evaluation.max_score,
           summary: evaluation.summary
         };
 
@@ -1160,7 +1182,17 @@
       document.getElementById('scoreCircle').style.borderColor = gradeColor;
       document.getElementById('scoreValue').style.color = gradeColor;
       document.getElementById('scoreValue').textContent = basePct + '%';
-      document.getElementById('goeLine').textContent = `Исполнение (GOE): +${evaluation.goe_score} из +${evaluation.goe_max}`;
+      const baseN = evaluation.base_max / 2, goeN = evaluation.goe_max / 2;
+      const crit = n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'критерий' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'критерия' : 'критериев'));
+      document.getElementById('baseLine').textContent = evaluation.base_max
+        ? `База: ${evaluation.base_score} из ${evaluation.base_max} баллов (${crit(baseN)})`
+        : 'База: в этом разговоре не оценивалась';
+      document.getElementById('goeLine').textContent = evaluation.goe_max
+        ? `Исполнение (GOE): ${evaluation.goe_score} из ${evaluation.goe_max} баллов (${Math.round(evaluation.goe_score / evaluation.goe_max * 100)}%)`
+        : 'Исполнение (GOE): в этом разговоре не оценивалось';
+      document.getElementById('goeLine').style.color = evaluation.goe_max ? '' : 'var(--text-muted)';
+      document.getElementById('baseBlockScore').textContent = evaluation.base_max ? `${evaluation.base_score} из ${evaluation.base_max}` : '';
+      document.getElementById('goeBlockScore').textContent = evaluation.goe_max ? `${evaluation.goe_score} из ${evaluation.goe_max}` : '';
       document.getElementById('summaryText').textContent = evaluation.summary || 'Разбор недоступен';
       applyOutcome(evaluation);
       renderOutcome();
@@ -1182,7 +1214,7 @@
     // чем выше оценка (база весит больше, чем исполнение), тем сильнее падает стресс и растёт доверие.
     function applyOutcome(ev) {
       const base = ev.base_max ? ev.base_score / ev.base_max : null;
-      const total = ev.total_max ? ev.total_score / ev.total_max : null;
+      const total = ev.max_score ? ev.total_score / ev.max_score : null;
       const q = base === null && total === null ? 0.5 : (base ?? total) * 0.6 + (total ?? base) * 0.4;
       teamState = {
         stress: clampN(teamStart.stress + Math.round((0.5 - q) * 60), 0, 100),
