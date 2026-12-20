@@ -1,10 +1,16 @@
-// api/voice.js — озвучка реплик сотрудника в симуляторе (Yandex SpeechKit, синтез речи v3)
-// Вход: POST { scenario_id, text }, заголовок x-access-code. Выход: audio/mpeg.
+// api/voice.js — голосовой слой симулятора (Yandex SpeechKit). Один файл на два действия:
+// на тарифе Hobby в Vercel не больше 12 функций, поэтому распознавание речи живёт здесь же, под ?action=stt.
+//
+// 1) Озвучка реплики сотрудника (синтез речи v3), по умолчанию:
+//    POST /api/voice { scenario_id, text }, заголовок x-access-code → audio/mpeg.
+// 2) Распознавание речи руководителя (синхронный API v1):
+//    POST /api/voice?action=stt { audio: <base64 LPCM 16 кГц, 16 бит, моно>, sample_rate: 16000 } → { text }.
+//    Лимиты распознавания: до 30 секунд, до 1 МБ, один канал. Нужна роль ai.speechkit-stt.user.
 // Голос берётся из сценария (scenarios/<id>.json → ai_persona.voice), а не из запроса клиента:
 // так чужой скрипт не сможет выбирать голоса и гонять синтез на произвольном тексте под вашим ключом.
 // Голос необязателен: при любом сбое клиент остаётся в текстовом режиме (503/404 → «Голос недоступен»).
-// Ключ: переменная окружения YANDEX_SPEECHKIT_API_KEY (API-ключ сервисного аккаунта с ролью ai.speechkit-tts.user).
-// Аудио нигде не хранится; в логе остаётся только счётчик символов (см. console.log ниже).
+// Ключ: YANDEX_SPEECHKIT_API_KEY (API-ключ сервисного аккаунта с ролями ai.speechkit-tts.user и ai.speechkit-stt.user).
+// Аудио нигде не хранится; в логе остаётся только счётчик символов или секунд (voice_usage / stt_usage).
 
 import fs from 'fs';
 import path from 'path';
@@ -102,6 +108,47 @@ function readVoice(scenarioId) {
   };
 }
 
+// ---------- Распознавание речи ----------
+const STT_URL = 'https://stt.api.cloud.yandex.net/speech/v1/stt:recognize';
+const STT_RATE = 16000;
+const STT_BYTES_PER_SEC = STT_RATE * 2;                   // 16 бит = 2 байта на отсчёт, моно
+const STT_MAX_BYTES = 30 * STT_BYTES_PER_SEC;             // 960 000 байт: укладывается и в 30 секунд, и в 1 МБ
+const STT_MIN_BYTES = Math.round(0.3 * STT_BYTES_PER_SEC);
+
+async function handleStt(req, res, key) {
+  if (!(await guardPaid(req, res, { scope: 'stt', limit: 12, windowSec: 60, cap: Number(process.env.STT_DAILY_CAP) || 800 }))) return;
+  try {
+    const b = req.body || {};
+    if (typeof b.audio !== 'string' || !b.audio) return res.status(400).json({ error: 'audio_required' });
+    if (Number(b.sample_rate) !== STT_RATE) return res.status(400).json({ error: 'bad_sample_rate' });
+    // заведомо большую строку отсекаем до декодирования, чтобы не раздувать память
+    if (b.audio.length > Math.ceil(STT_MAX_BYTES / 3) * 4 + 8) return res.status(413).json({ error: 'audio_too_long' });
+    const audio = Buffer.from(b.audio, 'base64');
+    if (audio.length > STT_MAX_BYTES) return res.status(413).json({ error: 'audio_too_long' });
+    if (audio.length < STT_MIN_BYTES) return res.status(400).json({ error: 'audio_too_short' });
+
+    const qs = new URLSearchParams({ lang: 'ru-RU', topic: 'general', format: 'lpcm', sampleRateHertz: String(STT_RATE) });
+    const t0 = Date.now();
+    const r = await fetch(`${STT_URL}?${qs}`, {
+      method: 'POST',
+      headers: { Authorization: 'Api-Key ' + key, 'Content-Type': 'application/octet-stream' },
+      body: audio,
+      signal: AbortSignal.timeout(12000)
+    });
+    const body = await r.text();
+    if (!r.ok) throw new Error('stt ' + r.status + ': ' + body.slice(0, 160));
+    const text = String(JSON.parse(body).result || '').trim().slice(0, 1500);
+
+    console.log(JSON.stringify({ stt_usage: true, seconds: Math.round(audio.length / STT_BYTES_PER_SEC * 10) / 10, chars: text.length, ms: Date.now() - t0 }));
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).json({ text });
+  } catch (e) {
+    console.error('STT error:', e);
+    const rateLimited = /\b429\b/.test(String(e.message || e));
+    return res.status(rateLimited ? 429 : 502).json({ error: rateLimited ? 'rate_limited' : 'upstream_error' });
+  }
+}
+
 export default async function handler(req, res) {
   const allow = ['https://my-pro-skills.ru', 'http://localhost:8000'];
   const origin = req.headers.origin || '';
@@ -113,7 +160,12 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
 
+  const action = (req.query && req.query.action) || new URL(req.url || '/', 'http://x').searchParams.get('action') || 'tts';
   const key = process.env.YANDEX_SPEECHKIT_API_KEY;
+  if (action === 'stt') {
+    if (!key) return res.status(503).json({ error: 'stt_unavailable' });
+    return handleStt(req, res, key);
+  }
   if (!key) return res.status(503).json({ error: 'voice_unavailable' });
 
   if (!(await guardPaid(req, res, { scope: 'voice', limit: 20, windowSec: 60, cap: Number(process.env.VOICE_DAILY_CAP) || 1500 }))) return;

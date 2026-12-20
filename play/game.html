@@ -281,6 +281,17 @@
     .send { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--teal-d); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
     .send:hover:not(:disabled) { background: #0a5d54; } .send:disabled { opacity: .5; cursor: not-allowed; }
     .send svg { width: 18px; height: 18px; fill: currentColor; }
+    .mic { width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid #b9c8c1; background: #fff; color: var(--teal-d); display: grid; place-items: center; cursor: pointer; flex: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .mic[hidden] { display: none; }
+    .mic svg { width: 20px; height: 20px; fill: currentColor; pointer-events: none; }
+    .mic:hover { background: #eef5f2; }
+    .mic:focus-visible { outline: 3px solid #0b7d71; outline-offset: 2px; }
+    .mic.rec { background: #c9402b; border-color: #c9402b; color: #fff; }
+    @media (prefers-reduced-motion: no-preference) { .mic.rec { animation: micpulse 1.2s ease-in-out infinite; } }
+    @keyframes micpulse { 50% { box-shadow: 0 0 0 7px rgba(201,64,43,.22); } }
+    .mic-status { flex: none; padding: 7px 14px; background: #fff; border-top: 1px solid #dbe5e0; font-size: 12.5px; line-height: 1.35; color: #3d5149; }
+    .mic-status[hidden] { display: none; }
+    .mic-status.err { color: #a8321f; }
 
     /* состояние */
     .pad { padding: 14px 16px; }
@@ -658,6 +669,7 @@
     // 3. ВЫБОР СЦЕНАРИЯ И ЗАПУСК (теперь асинхронный, со списанием через RPC)
     async function selectScenario(scenarioId) {
       stopVoice();
+      micAbort();
       if (voiceOn && !voiceDown) unlockVoice();   // клик по сценарию — жест пользователя, пока он не истёк
       // 1. Вызываем start-game для атомарного списания и создания записи в БД
       const startRes = await fetch(`${API_BASE}/api/start-game`, {
@@ -715,6 +727,7 @@
       input.disabled = true;
 
       stopVoice();
+      micAbort();
       if (voiceOn && !voiceDown) unlockVoice();
 
       chatHistory.push({ role: 'user', content: message });
@@ -805,7 +818,7 @@
     }
     function refreshInputHint() {
       const input = document.getElementById('chatInput');
-      if (input) input.placeholder = touchInput() ? 'Напишите ответ' : 'Напишите ответ. Enter отправляет, Shift+Enter переносит строку';
+      if (input) input.placeholder = touchInput() ? 'Напишите ответ' : 'Ответ. Enter отправляет, Shift+Enter — новая строка';
     }
 
     // --- Голосовой слой: текст на экране остаётся всегда, голос включается отдельно и по умолчанию выключен ---
@@ -823,6 +836,7 @@
       b.setAttribute('aria-checked', voiceOn && !voiceDown ? 'true' : 'false');
       b.disabled = voiceDown;
       b.textContent = voiceDown ? 'Голос недоступен' : (voiceOn ? 'Голос: вкл' : 'Голос: выкл');
+      syncMic();
     }
     function releaseVoiceUrl() { if (voiceUrl) { URL.revokeObjectURL(voiceUrl); voiceUrl = null; } }
     function stopVoice() {
@@ -836,7 +850,7 @@
       voiceOn = !voiceOn;
       voiceDown = false;
       try { localStorage.setItem('gameVoice', voiceOn ? 'on' : 'off'); } catch (e) {}
-      if (voiceOn) unlockVoice(); else stopVoice();
+      if (voiceOn) unlockVoice(); else { stopVoice(); micAbort(); }
       syncVoiceSwitch();
     }
     voiceAudio.addEventListener('ended', releaseVoiceUrl);
@@ -863,6 +877,161 @@
         await voiceAudio.play();
       } catch (e) {
         console.warn('voice skipped:', e && e.message);
+      }
+    }
+
+    // --- Ваш голос: кнопка «удерживай и говори», распознавание, текст попадает в поле на проверку перед отправкой ---
+    const MIC_RATE = 16000, MIC_MAX_SEC = 28, MIC_MIN_SEC = 0.4;
+    let micState = 'idle';          // idle → starting → recording → sending → idle
+    let micDown = false;            // сервис распознавания недоступен: кнопка скрыта до перезагрузки
+    let micStream = null, micCtx = null, micNode = null, micSrc = null, micTimer = null, micStatusTimer = null;
+    let micChunks = [], micInRate = 48000, micReleased = false;
+
+    function micSupported() {
+      return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext));
+    }
+    function syncMic() {
+      const b = document.getElementById('micBtn');
+      if (!b) return;
+      b.hidden = !(voiceOn && !micDown && micSupported());   // от озвучки не зависит: у сценария может не быть голоса, а распознавание работает
+    }
+    function setMicStatus(text, kind, hideMs) {
+      const el = document.getElementById('micStatus');
+      if (!el) return;
+      clearTimeout(micStatusTimer);
+      el.textContent = text || '';
+      el.classList.toggle('err', kind === 'err');
+      el.hidden = !text;
+      if (text && hideMs) micStatusTimer = setTimeout(() => { el.hidden = true; }, hideMs);
+    }
+    function micConsent() {
+      try { if (localStorage.getItem('gameMicConsent') === 'yes') return true; } catch (e) {}
+      const ok = confirm('Ваш голос будет отправлен на распознавание в Yandex SpeechKit (российская юрисдикция).\n\nАудио нигде не сохраняется: в игре остаётся только распознанный текст.\n\nРазрешить?');
+      if (ok) {
+        try { localStorage.setItem('gameMicConsent', 'yes'); } catch (e) {}
+        setMicStatus('Согласие сохранено. Теперь удерживайте кнопку и говорите.', '', 6000);
+      }
+      return false;   // сам клик ушёл на окно согласия: запись начнётся со следующего нажатия
+    }
+    function micCleanup() {
+      clearTimeout(micTimer);
+      try { if (micNode) { micNode.onaudioprocess = null; micNode.disconnect(); } } catch (e) {}
+      try { if (micSrc) micSrc.disconnect(); } catch (e) {}
+      try { if (micStream) micStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      try { if (micCtx) micCtx.close(); } catch (e) {}
+      micNode = micSrc = micStream = micCtx = null;
+      const b = document.getElementById('micBtn');
+      if (b) b.classList.remove('rec');
+    }
+    // Прервать запись без отправки (отправили сообщение, закрыли диалог, выключили голос)
+    function micAbort() {
+      if (micState === 'starting') { micReleased = true; return; }
+      if (micState !== 'recording') return;
+      micState = 'idle'; micChunks = [];
+      micCleanup();
+      setMicStatus('');
+    }
+    function toPcm16k(chunks, inRate) {
+      let n = 0; chunks.forEach(c => { n += c.length; });
+      const all = new Float32Array(n); let o = 0;
+      chunks.forEach(c => { all.set(c, o); o += c.length; });
+      const ratio = inRate / MIC_RATE;
+      const outLen = Math.floor(n / ratio);
+      const out = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const a = Math.floor(i * ratio), z = Math.min(n, Math.max(a + 1, Math.floor((i + 1) * ratio)));
+        let sum = 0; for (let k = a; k < z; k++) sum += all[k];
+        const v = Math.max(-1, Math.min(1, sum / (z - a)));
+        out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+      }
+      return out;
+    }
+    function pcmToBase64(int16) {
+      const bytes = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(bin);
+    }
+
+    async function micPress(ev) {
+      if (ev && ev.preventDefault && ev.type === 'pointerdown') {
+        try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+      if (micState !== 'idle') return;
+      if (!micConsent()) return;
+      micState = 'starting'; micReleased = false;
+      stopVoice(); unlockVoice();
+      setMicStatus('Подключаю микрофон…');
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+      } catch (e) {
+        micState = 'idle';
+        setMicStatus('Нет доступа к микрофону. Разрешите его в настройках браузера и нажмите кнопку снова.', 'err');
+        return;
+      }
+      if (micReleased) { micCleanup(); micState = 'idle'; setMicStatus(''); return; }
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        micCtx = new AC();
+        try { await micCtx.resume(); } catch (e) {}
+        micInRate = micCtx.sampleRate; micChunks = [];
+        micSrc = micCtx.createMediaStreamSource(micStream);
+        micNode = micCtx.createScriptProcessor(4096, 1, 1);
+        micNode.onaudioprocess = e => { if (micState === 'recording') micChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+        micSrc.connect(micNode); micNode.connect(micCtx.destination);   // выход остаётся тихим: outputBuffer мы не заполняем
+      } catch (e) {
+        micCleanup(); micState = 'idle';
+        setMicStatus('Не удалось включить запись в этом браузере. Печатайте текст.', 'err', 7000);
+        return;
+      }
+      micState = 'recording';
+      document.getElementById('micBtn')?.classList.add('rec');
+      setMicStatus('Говорите. Отпустите кнопку, когда закончите.');
+      micTimer = setTimeout(() => micRelease(), MIC_MAX_SEC * 1000);
+      if (micReleased) micRelease();
+    }
+
+    async function micRelease() {
+      if (micState === 'starting') { micReleased = true; return; }
+      if (micState !== 'recording') return;
+      micState = 'sending';
+      const chunks = micChunks, rate = micInRate; micChunks = [];
+      micCleanup();
+      const pcm = toPcm16k(chunks, rate);
+      if (pcm.length < MIC_RATE * MIC_MIN_SEC) {
+        micState = 'idle';
+        setMicStatus('Слишком коротко. Удерживайте кнопку, пока говорите.', 'err', 6000);
+        return;
+      }
+      setMicStatus('Распознаю…');
+      try {
+        const res = await fetch(`${API_BASE}/api/voice?action=stt`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-access-code': userCode },
+          body: JSON.stringify({ audio: pcmToBase64(pcm), sample_rate: MIC_RATE })
+        });
+        if (!res.ok) {
+          if (res.status === 503 || res.status === 404) { micDown = true; syncMic(); setMicStatus('Распознавание речи недоступно. Печатайте текст.', 'err', 8000); }
+          else if (res.status === 429) setMicStatus('Слишком много записей подряд. Подождите минуту.', 'err', 7000);
+          else if (res.status === 413) setMicStatus('Запись слишком длинная: до 28 секунд за раз.', 'err', 7000);
+          else setMicStatus('Не удалось распознать. Попробуйте ещё раз или напечатайте.', 'err', 7000);
+          return;
+        }
+        const data = await res.json();
+        const text = String(data.text || '').trim();
+        if (!text) { setMicStatus('Не расслышал. Попробуйте ещё раз и говорите ближе к микрофону.', 'err', 7000); return; }
+        const input = document.getElementById('chatInput');
+        if (input) {
+          input.value = input.value.trim() ? input.value.trim() + ' ' + text : text;
+          autosizeInput();
+          input.focus();
+        }
+        setMicStatus('Проверьте текст и нажмите «Отправить».', '', 8000);
+      } catch (e) {
+        console.warn('stt failed:', e && e.message);
+        setMicStatus('Нет связи с сервером. Попробуйте ещё раз.', 'err', 7000);
+      } finally {
+        micState = 'idle';
       }
     }
 
@@ -895,6 +1064,7 @@
 
     async function finishDialogue() {
       stopVoice();
+      micAbort();
       const userMessages = chatHistory.filter(m => m.role === 'user').length;
 
       if (userMessages < 2) {
@@ -1081,8 +1251,14 @@
       chat: () => `
         <div class="chat-head"><div class="avatar" id="chatAvatar">?</div><div><b id="chatPersona">Сотрудник</b><small>● в сети</small></div><button type="button" class="voice-switch" id="voiceSwitch" role="switch" aria-checked="false" onclick="toggleVoice()" title="Озвучивать ответы сотрудника. Текст на экране остаётся всегда.">Голос: выкл</button></div>
         <div id="chatMessages" role="log" aria-live="polite"></div>
+        <div class="mic-status" id="micStatus" role="status" aria-live="polite" hidden></div>
         <div class="chat-input-area">
           <textarea id="chatInput" rows="1" placeholder="Напишите ответ" onkeydown="handleKeyDown(event)" oninput="autosizeInput()" autocomplete="off" aria-label="Ваш ответ"></textarea>
+          <button type="button" class="mic" id="micBtn" hidden aria-label="Говорить: удерживайте кнопку" title="Удерживайте кнопку и говорите. Текст появится в поле, проверьте его и отправьте."
+            onpointerdown="micPress(event)" onpointerup="micRelease(event)" onpointercancel="micRelease(event)"
+            onkeydown="if((event.key===' '||event.key==='Enter')&&!event.repeat){event.preventDefault();micPress(event)}"
+            onkeyup="if(event.key===' '||event.key==='Enter'){event.preventDefault();micRelease(event)}"
+            oncontextmenu="return false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
           <button type="button" class="send" id="sendBtn" onclick="sendMessage()" aria-label="Отправить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l18-8L3 4v6l11 2-11 2z"/></svg></button>
         </div>`,
       state: () => `
