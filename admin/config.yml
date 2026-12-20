@@ -38,6 +38,13 @@ collections:
       - {label: "Сложность", name: "difficulty", widget: "select", options: ["easy", "medium", "hard"]}
       - {label: "Контекст ситуации", name: "context", widget: "text", hint: "Описание ситуации для игрока"}
       - {label: "Цель игрока", name: "player_goal", widget: "text", hint: "Что должен достичь игрок"}
+      - {label: "Зачем проходить (цель обучения)", name: "learning_goal", widget: "text", required: false, hint: "Одна фраза для карточки сценария: какой навык отрабатывается. Например: Отработать активное слушание и поддержку человека в эмоциональном срыве."}
+      - label: "Основные навыки (2–3)"
+        name: "focus_skills"
+        widget: "list"
+        required: false
+        hint: "Короткие названия навыков, они показываются чипами на карточке. Берите из критериев оценки этого сценария."
+        field: {label: "Навык", name: "skill", widget: "string"}
 
       - label: "Персонаж ИИ"
         name: "ai_persona"
@@ -47,6 +54,21 @@ collections:
           - {label: "Роль в компании", name: "role", widget: "string"}
           - {label: "Скрытое состояние", name: "hidden_state", widget: "string", hint: "Что он чувствует на самом деле (не видно игроку)"}
           - {label: "Стиль коммуникации", name: "communication_style", widget: "text", hint: "Как он обычно общается"}
+          - label: "Голос (озвучка в игре)"
+            name: "voice"
+            widget: "object"
+            required: false
+            hint: "Голос Yandex SpeechKit. Новые голоса LiveTTS: sofia, vera, vasily, sergey, denis, irina (роли: casual, support, sales, formal, neutral, narrator). Остальные: роли neutral, strict, good, friendly, whisper, evil."
+            fields:
+              - {label: "Голос", name: "id", widget: "select", options: ["sofia", "vera", "vasily", "sergey", "denis", "irina", "kirill", "alexander", "anton", "ermil", "zahar", "filipp", "madi_ru", "marina", "julia", "lera", "masha", "dasha", "jane", "omazh"]}
+              - {label: "Роль голоса", name: "role", widget: "string", required: false}
+              - label: "Запасной голос (если основной не ответил)"
+                name: "fallback"
+                widget: "object"
+                required: false
+                fields:
+                  - {label: "Голос", name: "id", widget: "select", options: ["sofia", "vera", "vasily", "sergey", "denis", "irina", "kirill", "alexander", "anton", "ermil", "zahar", "filipp", "madi_ru", "marina", "julia", "lera", "masha", "dasha", "jane", "omazh"]}
+                  - {label: "Роль голоса", name: "role", widget: "string", required: false}
 
       - label: "Активные элементы UI"
         name: "active_elements"
