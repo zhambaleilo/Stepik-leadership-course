@@ -24,11 +24,29 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const VOICES = new Set(['kirill', 'alexander', 'anton', 'ermil', 'zahar', 'filipp', 'madi_ru',
   'marina', 'julia', 'lera', 'masha', 'dasha', 'jane', 'omazh']);
 const ROLES = new Set(['neutral', 'strict', 'good', 'friendly', 'whisper', 'evil']);
+// Голоса «живой» модели LiveTTS (API v3, model: "livetts"): только русский, speed и pitchShift не поддерживаются
+const LIVE_VOICES = new Set(['sofia', 'vera', 'vasily', 'sergey', 'denis', 'irina']);
+const LIVE_ROLES = new Set(['casual', 'support', 'sales', 'formal', 'neutral', 'narrator']);
+
+// Текст реплики после языковой модели читается синтезом «как есть»: эмодзи, тире, скобки и кавычки
+// превращаются в паузы и сбои интонации. Чистим до отправки.
+export function speechText(raw) {
+  let t = String(raw || '');
+  t = t.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' ');
+  t = t.replace(/[*_`#~]+/g, '');
+  t = t.replace(/\s[—–-]\s/g, ', ');
+  t = t.replace(/[«»"“”„()\[\]{}]/g, '');
+  t = t.replace(/\.{4,}/g, '...').replace(/…{2,}/g, '…').replace(/([!?])\1+/g, '$1');
+  t = t.replace(/\s+([,.!?…])/g, '$1').replace(/,\s*,/g, ',');
+  t = t.replace(/\s+/g, ' ').trim();
+  if (t && !/[.!?…]$/.test(t)) t += '.';
+  return t;
+}
 
 // Режем по предложениям, затем склеиваем до CHUNK_MAX; слишком длинное предложение режем по пробелам
 export function splitForTts(raw) {
-  const text = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX);
-  if (!text) return [];
+  const text = speechText(raw).slice(0, TEXT_MAX);
+  if (!text || !/[\p{L}\p{N}]/u.test(text)) return [];
   const sentences = text.match(/[^.!?…]+(?:[.!?…]+|$)/g) || [text];
   const pieces = [];
   for (let s of sentences) {
@@ -76,17 +94,19 @@ export function parseTtsBody(bodyText) {
 async function synthChunk(text, voice, key) {
   const hints = [{ voice: voice.id }];
   if (voice.role) hints.push({ role: voice.role });
-  if (voice.speed) hints.push({ speed: voice.speed });
+  if (voice.speed && voice.model !== 'livetts') hints.push({ speed: voice.speed });
+  const payload = {
+    text,
+    hints,
+    outputAudioSpec: { containerAudio: { containerAudioType: 'MP3' } },
+    loudnessNormalizationType: 'LUFS'
+  };
+  if (voice.model === 'livetts') payload.model = 'livetts';
   const r = await fetch(TTS_URL, {
     method: 'POST',
     headers: { Authorization: 'Api-Key ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      text,
-      hints,
-      outputAudioSpec: { containerAudio: { containerAudioType: 'MP3' } },
-      loudnessNormalizationType: 'LUFS'
-    }),
-    signal: AbortSignal.timeout(9000)
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(voice.model === 'livetts' ? 5000 : 7000)
   });
   const body = await r.text();
   if (!r.ok) throw new Error('tts ' + r.status + ': ' + body.slice(0, 160));
@@ -95,20 +115,69 @@ async function synthChunk(text, voice, key) {
   return audio;
 }
 
-function readVoice(scenarioId) {
-  const p = path.join(process.cwd(), 'scenarios', `${scenarioId}.json`);
-  const scenario = JSON.parse(fs.readFileSync(p, 'utf8'));
-  const v = scenario.ai_persona && scenario.ai_persona.voice;
-  if (!v || !VOICES.has(v.id)) return null;
+function pickVoice(v) {
+  if (!v || typeof v !== 'object') return null;
+  const live = LIVE_VOICES.has(v.id);
+  if (!live && !VOICES.has(v.id)) return null;
   const speed = Number(v.speed);
   return {
     id: v.id,
-    role: ROLES.has(v.role) ? v.role : null,
-    speed: speed >= 0.5 && speed <= 1.5 ? speed : null
+    model: live ? 'livetts' : null,
+    role: (live ? LIVE_ROLES : ROLES).has(v.role) ? v.role : null,
+    speed: !live && speed >= 0.5 && speed <= 1.5 ? speed : null
   };
 }
 
+// Голос берётся из сценария. Необязательное поле fallback — запасной голос на случай, если основной
+// (например, новая модель LiveTTS) не ответил: реплика всё равно прозвучит.
+function readVoice(scenarioId) {
+  const p = path.join(process.cwd(), 'scenarios', `${scenarioId}.json`);
+  const scenario = JSON.parse(fs.readFileSync(p, 'utf8'));
+  const raw = scenario.ai_persona && scenario.ai_persona.voice;
+  const main = pickVoice(raw);
+  if (!main) return null;
+  const fb = pickVoice(raw.fallback);
+  main.fallback = fb && fb.id !== main.id ? fb : null;
+  return main;
+}
+
+async function synthAll(chunks, voice, key) {
+  return Buffer.concat(await Promise.all(chunks.map(c => synthChunk(c, voice, key))));
+}
+
 // ---------- Распознавание речи ----------
+// Синхронный API v1 знаков препинания не расставляет. Их добавляет языковая модель, но слова она менять не вправе:
+// ответ принимается, только если набор слов после очистки совпал с распознанным; иначе возвращаем текст как есть.
+const PUNCT_SYS = 'Ты корректор расшифровки речи. Расставь знаки препинания и заглавные буквы в тексте. ' +
+  'Строго запрещено менять, добавлять, удалять и переставлять слова, исправлять ошибки и менять числа. ' +
+  'Ответ: только исправленный текст, без пояснений и кавычек.';
+const wordsOf = s => String(s).toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+export function sameWords(a, b) {
+  const x = wordsOf(a), y = wordsOf(b);
+  return x.length === y.length && x.every((w, i) => w === y[i]);
+}
+export async function punctuate(text) {
+  const key = process.env.GROQ_API_KEY;
+  if (!key || !text || process.env.STT_PUNCTUATE === 'off') return { text, punct: 'skipped' };
+  try {
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: process.env.GROQ_PUNCT_MODEL || 'openai/gpt-oss-20b',
+        temperature: 0, reasoning_effort: 'low', max_tokens: 1200,
+        messages: [{ role: 'system', content: PUNCT_SYS }, { role: 'user', content: text }]
+      }),
+      signal: AbortSignal.timeout(3000)
+    });
+    if (!r.ok) return { text, punct: 'http_' + r.status };
+    const out = String(((await r.json()).choices || [])[0]?.message?.content || '').trim().replace(/^["«]+|["»]+$/g, '').trim();
+    if (!out || out.length > text.length * 1.5 + 20) return { text, punct: 'bad_length' };
+    return sameWords(out, text) ? { text: out, punct: 'ok' } : { text, punct: 'words_changed' };
+  } catch (e) {
+    return { text, punct: 'error' };
+  }
+}
 const STT_URL = 'https://stt.api.cloud.yandex.net/speech/v1/stt:recognize';
 const STT_RATE = 16000;
 const STT_BYTES_PER_SEC = STT_RATE * 2;                   // 16 бит = 2 байта на отсчёт, моно
@@ -133,13 +202,14 @@ async function handleStt(req, res, key) {
       method: 'POST',
       headers: { Authorization: 'Api-Key ' + key, 'Content-Type': 'application/octet-stream' },
       body: audio,
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(7000)
     });
     const body = await r.text();
     if (!r.ok) throw new Error('stt ' + r.status + ': ' + body.slice(0, 160));
-    const text = String(JSON.parse(body).result || '').trim().slice(0, 1500);
+    const rawText = String(JSON.parse(body).result || '').trim().slice(0, 1500);
+    const { text, punct } = await punctuate(rawText);
 
-    console.log(JSON.stringify({ stt_usage: true, seconds: Math.round(audio.length / STT_BYTES_PER_SEC * 10) / 10, chars: text.length, ms: Date.now() - t0 }));
+    console.log(JSON.stringify({ stt_usage: true, seconds: Math.round(audio.length / STT_BYTES_PER_SEC * 10) / 10, chars: text.length, punct, ms: Date.now() - t0 }));
     res.setHeader('Cache-Control', 'private, no-store');
     return res.status(200).json({ text });
   } catch (e) {
@@ -182,15 +252,25 @@ export default async function handler(req, res) {
     if (!voice) return res.status(404).json({ error: 'voice_not_configured' });
 
     const t0 = Date.now();
-    const parts = await Promise.all(chunks.map(c => synthChunk(c, voice, key)));
-    const audio = Buffer.concat(parts);
+    let audio, used = voice;
+    try {
+      audio = await synthAll(chunks, voice, key);
+    } catch (e) {
+      if (voice.fallback && !/\b429\b/.test(String(e.message || e))) {
+        console.error('Voice primary failed, using fallback:', e.message);
+        used = voice.fallback;
+        audio = await synthAll(chunks, voice.fallback, key);
+      } else throw e;
+    }
 
     // Учёт расхода: символы синтеза по сценарию (Vercel → Logs, фильтр по "voice_usage")
     console.log(JSON.stringify({
-      voice_usage: true, scenario_id: scenarioId, voice: voice.id,
+      voice_usage: true, scenario_id: scenarioId, voice: used.id, fallback_used: used !== voice,
       chars: chunks.reduce((n, c) => n + c.length, 0), chunks: chunks.length, ms: Date.now() - t0
     }));
 
+    res.setHeader('X-Voice-Used', used.id);
+    res.setHeader('Access-Control-Expose-Headers', 'X-Voice-Used');
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Content-Length', audio.length);
     res.setHeader('Cache-Control', 'private, no-store');

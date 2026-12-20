@@ -870,6 +870,7 @@
           return;
         }
         const blob = await res.blob();
+        console.info('voice:', res.headers.get('X-Voice-Used'));
         if (my !== voiceSeq || !voiceOn) return;   // пока ждали, игрок написал дальше или выключил голос
         releaseVoiceUrl();
         voiceUrl = URL.createObjectURL(blob);
@@ -905,10 +906,10 @@
       if (text && hideMs) micStatusTimer = setTimeout(() => { el.hidden = true; }, hideMs);
     }
     function micConsent() {
-      try { if (localStorage.getItem('gameMicConsent') === 'yes') return true; } catch (e) {}
-      const ok = confirm('Ваш голос будет отправлен на распознавание в Yandex SpeechKit (российская юрисдикция).\n\nАудио нигде не сохраняется: в игре остаётся только распознанный текст.\n\nРазрешить?');
+      try { if (localStorage.getItem('gameMicConsent2') === 'yes') return true; } catch (e) {}
+      const ok = confirm('Ваш голос будет отправлен на распознавание в Yandex SpeechKit (российская юрисдикция). Аудио нигде не сохраняется.\n\nРаспознанный текст для расстановки знаков препинания обрабатывает языковая модель Groq (США); слова она менять не может, в игре остаётся только текст.\n\nРазрешить?');
       if (ok) {
-        try { localStorage.setItem('gameMicConsent', 'yes'); } catch (e) {}
+        try { localStorage.setItem('gameMicConsent2', 'yes'); } catch (e) {}
         setMicStatus('Согласие сохранено. Теперь удерживайте кнопку и говорите.', '', 6000);
       }
       return false;   // сам клик ушёл на окно согласия: запись начнётся со следующего нажатия
