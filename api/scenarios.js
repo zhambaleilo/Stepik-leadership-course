@@ -34,6 +34,10 @@ export default function handler(req, res) {
             title: s.title || '',
             role: s.role || (s.ai_persona && s.ai_persona.role) || '',
             desc: s.description || s.desc || s.context || '',
+            goal: s.player_goal || '',
+            learningGoal: s.learning_goal || '',
+            skills: Array.isArray(s.focus_skills) ? s.focus_skills.slice(0, 4) : [],
+            difficulty: s.difficulty || '',
             initialMessage: s.initial_message || s.first_message ||
                             extractInitialFromContext(s.context) || ''
           };
