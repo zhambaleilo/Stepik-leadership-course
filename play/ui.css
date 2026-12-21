@@ -1,0 +1,155 @@
+/* Светлая тема входа и выбора сценария (RPG-симулятор).
+   Действует только внутри .ui-light, чтобы не менять рабочий стол и экран результатов. */
+@font-face {
+  font-family: 'Golos Text';
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('fonts/golos-text-cyrillic-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Golos Text';
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('fonts/golos-text-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.ui-light {
+  --ui-bg: #f4f6f5;
+  --ui-surface: #ffffff;
+  --ui-hover: #f7faf9;
+  --ui-ink: #15201d;
+  --ui-muted: #566560;
+  --ui-line: #dde4e1;
+  --ui-line-strong: #c1cdc8;
+  --ui-accent: #0b6f64;
+  --ui-accent-hover: #095a51;
+  --ui-accent-soft: #e3f0ed;
+  --ui-danger: #b3261e;
+  font-family: 'Golos Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ui-ink);
+  line-height: 1.5;
+}
+#passwordScreen.ui-light,
+#scenarioScreen.ui-light {
+  background: var(--ui-bg);
+  backdrop-filter: none;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+}
+.ui-light *:focus-visible { outline: 3px solid var(--ui-accent); outline-offset: 2px; }
+
+/* Кнопки */
+.ui-light .ui-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 12px 20px; border: 1px solid var(--ui-accent); border-radius: 8px;
+  background: var(--ui-accent); color: #fff;
+  font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+.ui-light .ui-btn:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
+.ui-light .ui-btn:disabled { opacity: .6; cursor: not-allowed; }
+.ui-light .ui-btn-quiet {
+  background: transparent; color: var(--ui-ink); border-color: var(--ui-line-strong);
+}
+.ui-light .ui-btn-quiet:hover { background: var(--ui-surface); border-color: var(--ui-ink); }
+.ui-light .ui-link {
+  background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 500;
+  color: var(--ui-muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+.ui-light .ui-link:hover { color: var(--ui-ink); }
+
+/* Вход */
+.gate { width: 100%; max-width: 420px; margin: 18vh auto 0; padding: 0 20px; }
+.gate-brand { font-size: 15px; font-weight: 600; color: var(--ui-accent); margin-bottom: 20px; }
+.gate h1 { font-size: 28px; line-height: 1.2; font-weight: 650; letter-spacing: -.01em; margin-bottom: 12px; }
+.gate-text { color: var(--ui-muted); margin-bottom: 28px; max-width: 46ch; }
+.gate-text a { color: var(--ui-accent); text-underline-offset: 3px; }
+.gate label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.gate input[type="text"] {
+  width: 100%; padding: 12px 14px; border: 1px solid var(--ui-line-strong); border-radius: 8px;
+  background: var(--ui-surface); color: var(--ui-ink); font: inherit; font-size: 16px; letter-spacing: .02em;
+}
+.gate input[type="text"]:focus { outline: none; border-color: var(--ui-accent); box-shadow: 0 0 0 3px var(--ui-accent-soft); }
+.gate .ui-btn { width: 100%; margin-top: 14px; }
+.gate .error-msg { color: var(--ui-danger); font-weight: 500; margin-top: 12px; }
+.gate .success-msg { color: var(--ui-accent); font-weight: 500; margin-top: 12px; }
+
+/* Выбор сценария */
+.pick { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px 64px; }
+.pick-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 20px 0; border-bottom: 1px solid var(--ui-line);
+}
+.pick-brand { font-weight: 650; color: var(--ui-accent); white-space: nowrap; }
+.pick-bar-right { display: flex; align-items: center; gap: 20px; font-size: 14px; color: var(--ui-muted); white-space: nowrap; }
+.pick-head { padding: 40px 0 28px; }
+.pick-head h1 { font-size: 32px; line-height: 1.15; font-weight: 650; letter-spacing: -.015em; margin-bottom: 10px; }
+.pick-head p { color: var(--ui-muted); max-width: 62ch; }
+.pick-jump { display: none; margin-top: 10px; font-size: 14px; }
+.pick-jump a { color: var(--ui-accent); text-underline-offset: 3px; }
+.pick-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; align-items: start; }
+.pick-sec { font-size: 16px; font-weight: 650; margin-bottom: 12px; }
+
+.ui-light .scenario-grid { display: block; background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 12px; overflow: hidden; }
+.ui-light .scenario-card {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 8px 32px;
+  padding: 24px; background: var(--ui-surface); border: 0; border-top: 1px solid var(--ui-line); border-radius: 0;
+  box-shadow: none; transform: none; cursor: pointer; text-align: left; transition: background-color .15s;
+}
+.ui-light .scenario-card:first-child { border-top: 0; }
+.ui-light .scenario-card:hover { background: var(--ui-hover); transform: none; box-shadow: none; border-color: var(--ui-line); }
+.ui-light .scenario-card:focus-visible { outline-offset: -3px; }
+.ui-light .scenario-card h3 { font-size: 18px; line-height: 1.25; font-weight: 650; margin: 0 0 6px; }
+.ui-light .sc-head .role { font-size: 14px; font-weight: 500; color: var(--ui-muted); text-transform: none; letter-spacing: 0; margin: 0 0 4px; }
+.ui-light .sc-head .level { font-size: 13px; color: var(--ui-muted); }
+.ui-light .scenario-card .sc-block { margin: 0 0 12px; }
+.ui-light .scenario-card .sc-block:last-of-type { margin-bottom: 0; }
+.ui-light .scenario-card .sc-label { font-size: 13px; font-weight: 650; color: var(--ui-ink); margin-bottom: 2px; }
+.ui-light .scenario-card .sc-block p { font-size: 14.5px; line-height: 1.55; color: var(--ui-muted); max-width: 66ch; }
+.ui-light .scenario-card .sc-goal { color: var(--ui-ink); }
+.ui-light .scenario-card .sc-skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ui-light .scenario-card .sc-skills span {
+  padding: 2px 10px; border: 1px solid var(--ui-line-strong); border-radius: 999px;
+  background: transparent; color: var(--ui-ink); font-size: 13px; font-weight: 500;
+}
+.ui-light .sc-go { display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 600; color: var(--ui-accent); }
+.ui-light .scenario-card:hover .sc-go { text-decoration: underline; text-underline-offset: 3px; }
+
+.pick-side { position: sticky; top: 24px; }
+.farm-box { background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 12px; padding: 20px; }
+.farm-name { font-size: 18px; font-weight: 650; line-height: 1.25; margin-bottom: 8px; }
+.farm-desc { font-size: 14.5px; color: var(--ui-muted); margin-bottom: 16px; }
+.farm-list { margin: 0 0 16px; border-top: 1px solid var(--ui-line); }
+.farm-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--ui-line); cursor: pointer;
+}
+.farm-row:hover .farm-go { text-decoration: underline; text-underline-offset: 3px; }
+.farm-row-title { font-weight: 600; }
+.farm-row-meta { font-size: 13px; color: var(--ui-muted); }
+.farm-go { font-size: 14px; font-weight: 600; color: var(--ui-accent); white-space: nowrap; }
+.farm-box .ui-btn { width: 100%; }
+.farm-note { font-size: 14px; color: var(--ui-muted); margin-top: 10px; }
+.farm-note.bad { color: var(--ui-danger); }
+
+@media (max-width: 900px) {
+  .pick-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .pick-side { position: static; }
+  .pick-jump { display: block; }
+}
+@media (max-width: 640px) {
+  .pick { padding: 0 16px 48px; }
+  .pick-bar-right { gap: 12px; font-size: 13px; }
+  .pick-head { padding: 28px 0 20px; }
+  .pick-head h1 { font-size: 26px; }
+  .ui-light .scenario-card { grid-template-columns: minmax(0, 1fr); padding: 20px 16px; }
+  .gate { margin-top: 10vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-light * { transition: none !important; }
+}
