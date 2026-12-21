@@ -428,12 +428,12 @@
         <p class="pick-jump">Есть и командная симуляция: <a href="#antFarmBlock">Муравьиная ферма</a>.</p>
       </div>
       <div class="pick-layout">
-        <section aria-labelledby="pickTalks">
+        <section class="pick-col pick-col-talks" aria-labelledby="pickTalks">
           <h2 class="pick-sec" id="pickTalks">Выберите сценарий</h2>
           <p class="pick-sub">Выберите ситуацию, которую хотите отработать. Нажмите на сценарий, чтобы увидеть описание и шаги. Прогресс и разбор сохраняются.</p>
           <div class="scenario-grid" id="scenarioList"></div>
         </section>
-        <aside class="pick-side" id="antFarmBlock" aria-labelledby="pickTeam">
+        <aside class="pick-side pick-col pick-col-team" id="antFarmBlock" aria-labelledby="pickTeam">
           <h2 class="pick-sec" id="pickTeam">Командная симуляция</h2>
           <p class="pick-sub">Другой режим: вы руководите целой командой, а не одним разговором.</p>
           <div id="antFarmSection"></div>
@@ -655,20 +655,25 @@
       const LEVELS = { easy: 'Лёгкий', medium: 'Средний', hard: 'Сложный' };
       container.innerHTML = SCENARIOS.map((scenario, i) => {
         const goalLine = scenario.learningGoal || scenario.goal || '';
+        const lvl = LEVELS[scenario.difficulty];
+        const skills = scenario.skills && scenario.skills.length ? `<span class="sc-skills">${scenario.skills.map(k => `<span>${esc(k)}</span>`).join('')}</span>` : '';
         return `
         <div class="scenario-card">
           <button type="button" class="sc-toggle" id="scBtn${i}" aria-expanded="false" aria-controls="scPanel${i}" onclick="toggleScenario(this)">
             <span class="sc-head">
-              <span class="sc-title">${esc(scenario.title)}</span>
-              <span class="sc-meta">${esc(scenario.role)}${LEVELS[scenario.difficulty] ? ` · сложность: ${LEVELS[scenario.difficulty].toLowerCase()}` : ''}</span>
-              ${goalLine ? `<span class="sc-goal-line">${esc(goalLine)}</span>` : ''}
+              <span class="sc-topline">
+                <span class="sc-title">${esc(scenario.title)}</span>
+                ${lvl ? `<span class="lvl lvl-${esc(scenario.difficulty)}">Сложность: ${lvl.toLowerCase()}</span>` : ''}
+              </span>
+              <span class="sc-meta">${esc(scenario.role)}</span>
+              ${goalLine ? `<span class="sc-learn"><span class="sc-learn-label">Чему учимся</span>${esc(goalLine)}</span>` : ''}
+              ${skills}
             </span>
             <span class="sc-chev" aria-hidden="true"></span>
           </button>
           <div class="sc-panel" id="scPanel${i}" role="region" aria-labelledby="scBtn${i}" hidden>
             <div class="sc-block"><div class="sc-label">Ситуация</div><p>${esc(scenario.desc)}</p></div>
             ${scenario.goal ? `<div class="sc-block"><div class="sc-label">Что нужно сделать</div><p class="sc-goal">${esc(scenario.goal)}</p></div>` : ''}
-            ${scenario.skills && scenario.skills.length ? `<div class="sc-block"><div class="sc-label">Чему учимся</div><div class="sc-skills">${scenario.skills.map(k => `<span>${esc(k)}</span>`).join('')}</div></div>` : ''}
             <button type="button" class="ui-btn" onclick="selectScenario('${esc(scenario.id)}')">Начать сценарий</button>
           </div>
         </div>`;
