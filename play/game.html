@@ -421,18 +421,21 @@
           <button class="ui-link" type="button" onclick="logout()">Выйти</button>
         </div>
       </div>
-      <div class="pick-head">
-        <h1>Выберите сценарий</h1>
-        <p>Выберите ситуацию, которую хотите отработать. Прогресс и разбор сохраняются.</p>
+      <div class="pick-intro">
+        <h1>RPG-симулятор руководителя</h1>
+        <p class="pick-lead">Тренажёр сложных разговоров. Вы пишете реплику, ИИ-сотрудник отвечает, ИИ-судья разбирает ваш ответ по 11 критериям и показывает, как изменилось состояние сотрудника.</p>
+        <p class="pick-lead">В диалоге можно включить голос: сотрудник отвечает вслух, а свою реплику можно продиктовать.</p>
         <p class="pick-jump">Есть и командная симуляция: <a href="#antFarmBlock">Муравьиная ферма</a>.</p>
       </div>
       <div class="pick-layout">
         <section aria-labelledby="pickTalks">
-          <h2 class="pick-sec" id="pickTalks">Разговор один на один</h2>
+          <h2 class="pick-sec" id="pickTalks">Выберите сценарий</h2>
+          <p class="pick-sub">Выберите ситуацию, которую хотите отработать. Нажмите на сценарий, чтобы увидеть описание и шаги. Прогресс и разбор сохраняются.</p>
           <div class="scenario-grid" id="scenarioList"></div>
         </section>
         <aside class="pick-side" id="antFarmBlock" aria-labelledby="pickTeam">
           <h2 class="pick-sec" id="pickTeam">Командная симуляция</h2>
+          <p class="pick-sub">Другой режим: вы руководите целой командой, а не одним разговором.</p>
           <div id="antFarmSection"></div>
         </aside>
       </div>
@@ -633,6 +636,13 @@
       return AVAILABLE_SCENARIOS;
     }
 
+    function toggleScenario(btn) {
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!open));
+      const panel = document.getElementById(btn.getAttribute('aria-controls'));
+      if (panel) panel.hidden = open;
+    }
+
     function updatePickMeta() {
       const el = document.getElementById('pickMeta');
       if (el) el.textContent = Number.isFinite(remainingSessions) ? `Осталось сессий: ${remainingSessions}` : '';
@@ -643,21 +653,26 @@
       const container = document.getElementById('scenarioList');
       const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const LEVELS = { easy: 'Лёгкий', medium: 'Средний', hard: 'Сложный' };
-      container.innerHTML = SCENARIOS.map(scenario => `
-        <div class="scenario-card" role="button" tabindex="0" onclick="selectScenario('${esc(scenario.id)}')" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.repeat){event.preventDefault();selectScenario('${esc(scenario.id)}')}">
-          <div class="sc-head">
-            <h3>${esc(scenario.title)}</h3>
-            <div class="role">${esc(scenario.role)}</div>
-            ${LEVELS[scenario.difficulty] ? `<div class="level">Сложность: ${LEVELS[scenario.difficulty].toLowerCase()}</div>` : ''}
-          </div>
-          <div class="sc-body">
+      container.innerHTML = SCENARIOS.map((scenario, i) => {
+        const goalLine = scenario.learningGoal || scenario.goal || '';
+        return `
+        <div class="scenario-card">
+          <button type="button" class="sc-toggle" id="scBtn${i}" aria-expanded="false" aria-controls="scPanel${i}" onclick="toggleScenario(this)">
+            <span class="sc-head">
+              <span class="sc-title">${esc(scenario.title)}</span>
+              <span class="sc-meta">${esc(scenario.role)}${LEVELS[scenario.difficulty] ? ` · сложность: ${LEVELS[scenario.difficulty].toLowerCase()}` : ''}</span>
+              ${goalLine ? `<span class="sc-goal-line">${esc(goalLine)}</span>` : ''}
+            </span>
+            <span class="sc-chev" aria-hidden="true"></span>
+          </button>
+          <div class="sc-panel" id="scPanel${i}" role="region" aria-labelledby="scBtn${i}" hidden>
             <div class="sc-block"><div class="sc-label">Ситуация</div><p>${esc(scenario.desc)}</p></div>
             ${scenario.goal ? `<div class="sc-block"><div class="sc-label">Что нужно сделать</div><p class="sc-goal">${esc(scenario.goal)}</p></div>` : ''}
-            ${scenario.learningGoal || (scenario.skills && scenario.skills.length) ? `<div class="sc-block"><div class="sc-label">Чему учимся</div>${scenario.learningGoal ? `<p>${esc(scenario.learningGoal)}</p>` : ''}${scenario.skills && scenario.skills.length ? `<div class="sc-skills">${scenario.skills.map(k => `<span>${esc(k)}</span>`).join('')}</div>` : ''}</div>` : ''}
-            <span class="sc-go">Начать</span>
+            ${scenario.skills && scenario.skills.length ? `<div class="sc-block"><div class="sc-label">Чему учимся</div><div class="sc-skills">${scenario.skills.map(k => `<span>${esc(k)}</span>`).join('')}</div></div>` : ''}
+            <button type="button" class="ui-btn" onclick="selectScenario('${esc(scenario.id)}')">Начать сценарий</button>
           </div>
-        </div>
-      `).join('');
+        </div>`;
+      }).join('');
       updatePickMeta();
     }
 
@@ -666,7 +681,14 @@
       const container = document.getElementById('antFarmSection');
       if (!container) return;
       const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      const head = '<div class="farm-name">Муравьиная ферма</div><p class="farm-desc">Симуляция по дням: вы собираете колонию-команду, принимаете решения как руководитель и смотрите, как меняется её настроение.</p>';
+      const head = `<div class="farm-name">Муравьиная ферма</div>
+        <p class="farm-desc">Соберите команду со скрытыми стрессорами, и ИИ проживёт с ней рабочие дни. Настроение, доверие и продуктивность меняются на глазах, а ваши решения как руководителя влияют на результат.</p>
+        <ol class="farm-steps">
+          <li><b>Заселите колонию.</b> Задайте состав команды и скрытые стрессоры сотрудников.</li>
+          <li><b>Принимайте решения.</b> Выбирайте действия руководителя и запускайте рабочие дни.</li>
+          <li><b>Читайте журнал.</b> Смотрите, как день за днём меняются настроение, доверие и продуктивность.</li>
+        </ol>
+        <p class="farm-meta">Одновременно можно вести до 3 команд. Создание команды использует одну сессию из вашего пакета.</p>`;
 
       try {
         const res = await fetch(`${API_BASE}/api/farms?action=list`, {
