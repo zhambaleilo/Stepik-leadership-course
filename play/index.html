@@ -168,6 +168,13 @@
     .band-inside .inside { margin: 0; }
     .band-inside .band-title, .band-inside .band-sub { text-align: left; }
     .band-inside .band-sub { margin: 4px 0 24px; }
+    .band-voice { background: #fff; border-top: 1px solid #e2e8f0; }
+    .voice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin: 8px 0 0; padding: 0; list-style: none; }
+    .voice-grid li { border-top: 2px solid #0f172a; padding-top: 14px; }
+    .voice-grid h3 { margin: 0 0 8px; font: 700 17px/1.3 'Manrope','Inter',sans-serif; color: #0f172a; }
+    .voice-grid p { margin: 0; font-size: 14.5px; line-height: 1.6; color: #475569; }
+    .voice-note { margin: 24px 0 0; font-size: 14.5px; color: #475569; max-width: 70ch; }
+    @media (max-width: 800px) { .voice-grid { grid-template-columns: 1fr; gap: 24px; } }
     .access-card { max-width: 640px; }
     .access-card p { color: #cbd5e1; font-size: 16px; line-height: 1.6; margin: 0 0 22px; }
     .band-access .cta-section { all: unset; }
@@ -432,6 +439,29 @@
         Это не тест с вариантами ответов. Руководитель пишет реплику своими словами, ИИ-сотрудник реагирует в реальном времени, ИИ-судья разбирает ответ по 11 критериям.
       </p>
     </div>
+     </div>
+    </section>
+
+    <!-- БЛОК: ГОЛОСОВОЙ СЛОЙ -->
+    <section class="band band-voice" id="voice" aria-labelledby="voiceTitle">
+     <div class="wrap">
+      <h2 class="band-title" id="voiceTitle">Голосовой слой</h2>
+      <p class="band-sub">Голос необязателен и работает поверх текстового диалога. Текст остаётся на экране всегда, включить или выключить голос можно в любой момент.</p>
+      <ul class="voice-grid">
+        <li>
+          <h3>Сотрудник отвечает голосом</h3>
+          <p>Реплики озвучивает Yandex SpeechKit. У каждого персонажа свой голос, он задан в сценарии. В демо выше звучит Алексей по заготовленным записям, в полной версии реплики озвучиваются по ходу диалога.</p>
+        </li>
+        <li>
+          <h3>Вы говорите вслух</h3>
+          <p>Зажмите кнопку микрофона и скажите реплику, до 28 секунд. Распознанный текст появится в поле ввода: вы проверите его и поправите до отправки.</p>
+        </li>
+        <li>
+          <h3>Оценка остаётся прежней</h3>
+          <p>ИИ-судья оценивает содержание и структуру реплики по тексту. Темп, паузы и слова-паразиты в оценку не входят. Аудио не сохраняется, согласие на обработку голоса запрашивается при первом включении микрофона.</p>
+        </li>
+      </ul>
+      <p class="voice-note">Говорить нужно по очереди, как по рации: это не живой звонок с перебиваниями. Если голос недоступен, диалог продолжается текстом.</p>
      </div>
     </section>
 
