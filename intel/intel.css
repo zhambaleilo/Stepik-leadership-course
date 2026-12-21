@@ -261,3 +261,27 @@ footer.foot{max-width:1420px;margin:0 auto;padding:20px;color:var(--muted);font-
   .card{break-inside:avoid;border-color:#ccc;box-shadow:none;background:#fff}
   .cols{grid-template-columns:1fr}
 }
+
+/* ---------- вход: ценность и отличия (под первым экраном) ---------- */
+.mi-wrap{max-width:1120px;margin:0 auto;padding:8px clamp(20px,5vw,48px) 72px}
+.mi-sec{padding:48px 0;border-top:1px solid var(--line)}
+.mi-sec h2{margin-bottom:10px}
+.mi-sub{color:var(--muted);max-width:68ch;margin:0 0 28px;font-size:15.5px}
+.mi-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px;margin:0}
+.mi-list dt{font-family:var(--ff-display);font-weight:600;font-size:17px;margin-bottom:6px}
+.mi-list dd{margin:0;color:var(--muted);font-size:15px;line-height:1.6;max-width:56ch}
+.mi-compare{border:1px solid var(--line);border-radius:var(--r-m);overflow:hidden}
+.mi-row{display:grid;grid-template-columns:1fr 1.2fr 1.4fr;gap:20px;padding:14px 18px;border-top:1px solid var(--line);font-size:15px}
+.mi-row:first-child{border-top:0}
+.mi-row span:first-child{font-weight:600}
+.mi-row span:nth-child(2){color:var(--muted)}
+.mi-head{background:var(--surface-2);font-weight:600;font-size:13.5px;color:var(--muted)}
+.mi-steps{margin:0;padding-left:22px;display:grid;gap:14px;max-width:70ch;font-size:15.5px;line-height:1.6}
+.mi-steps b{font-family:var(--ff-display);font-weight:600}
+@media(max-width:760px){
+  .mi-list{grid-template-columns:1fr;gap:22px}
+  .mi-row{grid-template-columns:1fr;gap:4px;padding:14px}
+  .mi-head{display:none}
+  .mi-row span:nth-child(2)::before{content:'Обычный ИИ-ответ: ';font-weight:600}
+  .mi-row span:nth-child(3)::before{content:'Market Intel: ';font-weight:600}
+}
