@@ -87,44 +87,54 @@
 }
 .pick-brand { font-weight: 650; color: var(--ui-accent); white-space: nowrap; }
 .pick-bar-right { display: flex; align-items: center; gap: 20px; font-size: 14px; color: var(--ui-muted); white-space: nowrap; }
-.pick-head { padding: 40px 0 28px; }
-.pick-head h1 { font-size: 32px; line-height: 1.15; font-weight: 650; letter-spacing: -.015em; margin-bottom: 10px; }
-.pick-head p { color: var(--ui-muted); max-width: 62ch; }
 .pick-jump { display: none; margin-top: 10px; font-size: 14px; }
 .pick-jump a { color: var(--ui-accent); text-underline-offset: 3px; }
-.pick-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; align-items: start; }
-.pick-sec { font-size: 16px; font-weight: 650; margin-bottom: 12px; }
+.pick-intro { padding: 40px 0 32px; max-width: 760px; }
+.pick-intro h1 { font-size: 34px; line-height: 1.15; font-weight: 650; letter-spacing: -.015em; margin-bottom: 14px; }
+.pick-lead { color: var(--ui-muted); font-size: 17px; line-height: 1.55; margin-bottom: 8px; }
+.pick-sub { color: var(--ui-muted); font-size: 14.5px; margin: -4px 0 16px; max-width: 62ch; }
+.pick-layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 56px; align-items: start; }
+.pick-sec { font-size: 20px; line-height: 1.25; font-weight: 650; margin-bottom: 8px; }
 
 .ui-light .scenario-grid { display: block; background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 12px; overflow: hidden; }
-.ui-light .scenario-card {
-  display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 8px 32px;
-  padding: 24px; background: var(--ui-surface); border: 0; border-top: 1px solid var(--ui-line); border-radius: 0;
-  box-shadow: none; transform: none; cursor: pointer; text-align: left; transition: background-color .15s;
+.ui-light .scenario-card,
+.ui-light .scenario-card:hover {
+  padding: 0; border: 0; border-top: 1px solid var(--ui-line); border-radius: 0;
+  background: var(--ui-surface); box-shadow: none; transform: none; cursor: default;
 }
 .ui-light .scenario-card:first-child { border-top: 0; }
-.ui-light .scenario-card:hover { background: var(--ui-hover); transform: none; box-shadow: none; border-color: var(--ui-line); }
-.ui-light .scenario-card:focus-visible { outline-offset: -3px; }
-.ui-light .scenario-card h3 { font-size: 18px; line-height: 1.25; font-weight: 650; margin: 0 0 6px; }
-.ui-light .sc-head .role { font-size: 14px; font-weight: 500; color: var(--ui-muted); text-transform: none; letter-spacing: 0; margin: 0 0 4px; }
-.ui-light .sc-head .level { font-size: 13px; color: var(--ui-muted); }
-.ui-light .scenario-card .sc-block { margin: 0 0 12px; }
-.ui-light .scenario-card .sc-block:last-of-type { margin-bottom: 0; }
-.ui-light .scenario-card .sc-label { font-size: 13px; font-weight: 650; color: var(--ui-ink); margin-bottom: 2px; }
-.ui-light .scenario-card .sc-block p { font-size: 14.5px; line-height: 1.55; color: var(--ui-muted); max-width: 66ch; }
-.ui-light .scenario-card .sc-goal { color: var(--ui-ink); }
-.ui-light .scenario-card .sc-skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.ui-light .scenario-card .sc-skills span {
-  padding: 2px 10px; border: 1px solid var(--ui-line-strong); border-radius: 999px;
-  background: transparent; color: var(--ui-ink); font-size: 13px; font-weight: 500;
+.sc-toggle {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; width: 100%;
+  padding: 20px 22px; background: transparent; border: 0; text-align: left; cursor: pointer;
+  font-family: inherit; color: inherit; transition: background-color .15s;
 }
-.ui-light .sc-go { display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 600; color: var(--ui-accent); }
-.ui-light .scenario-card:hover .sc-go { text-decoration: underline; text-underline-offset: 3px; }
+.sc-toggle:hover { background: var(--ui-hover); }
+.ui-light .sc-toggle:focus-visible { outline-offset: -3px; }
+.sc-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sc-title { font-size: 18px; line-height: 1.25; font-weight: 650; }
+.sc-meta { font-size: 14px; color: var(--ui-muted); }
+.sc-goal-line { font-size: 15px; line-height: 1.5; color: var(--ui-ink); margin-top: 4px; max-width: 62ch; }
+.sc-chev { flex: none; width: 9px; height: 9px; margin-top: 8px; border-right: 2px solid var(--ui-muted); border-bottom: 2px solid var(--ui-muted); transform: rotate(45deg); transition: transform .2s; }
+.sc-toggle[aria-expanded="true"] .sc-chev { transform: rotate(-135deg); margin-top: 12px; }
+.sc-panel { padding: 0 22px 22px; }
+.sc-panel[hidden] { display: none; }
+.ui-light .sc-panel .sc-block { margin: 0 0 14px; }
+.ui-light .sc-panel .sc-label { font-size: 13px; font-weight: 650; color: var(--ui-ink); margin-bottom: 2px; }
+.ui-light .sc-panel .sc-block p { font-size: 14.5px; line-height: 1.55; color: var(--ui-muted); max-width: 66ch; margin: 0; }
+.ui-light .sc-panel .sc-goal { color: var(--ui-ink) !important; }
+.ui-light .sc-skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ui-light .scenario-card .sc-skills span { padding: 2px 10px; border: 1px solid var(--ui-line-strong); border-radius: 999px; background: transparent; color: var(--ui-ink); font-size: 13px; font-weight: 500; }
+.sc-panel .ui-btn { margin-top: 6px; }
 
 .pick-side { position: sticky; top: 24px; }
-.farm-box { background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 12px; padding: 20px; }
-.farm-name { font-size: 18px; font-weight: 650; line-height: 1.25; margin-bottom: 8px; }
-.farm-desc { font-size: 14.5px; color: var(--ui-muted); margin-bottom: 16px; }
-.farm-list { margin: 0 0 16px; border-top: 1px solid var(--ui-line); }
+.farm-box { background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 12px; padding: 28px; }
+.farm-name { font-size: 22px; font-weight: 650; line-height: 1.2; margin-bottom: 10px; }
+.farm-desc { font-size: 15px; line-height: 1.6; color: var(--ui-muted); margin-bottom: 16px; }
+.farm-steps { margin: 0 0 16px 20px; padding: 0; font-size: 14.5px; line-height: 1.5; color: var(--ui-muted); }
+.farm-steps li { margin-bottom: 8px; padding-left: 4px; }
+.farm-steps b { color: var(--ui-ink); font-weight: 650; }
+.farm-meta { font-size: 13.5px; color: var(--ui-muted); margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--ui-line); }
+.farm-list { margin: -4px 0 16px; border-top: 1px solid var(--ui-line); }
 .farm-row {
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
   padding: 12px 0; border-bottom: 1px solid var(--ui-line); cursor: pointer;
@@ -145,9 +155,12 @@
 @media (max-width: 640px) {
   .pick { padding: 0 16px 48px; }
   .pick-bar-right { gap: 12px; font-size: 13px; }
-  .pick-head { padding: 28px 0 20px; }
-  .pick-head h1 { font-size: 26px; }
-  .ui-light .scenario-card { grid-template-columns: minmax(0, 1fr); padding: 20px 16px; }
+  .pick-intro { padding: 28px 0 24px; }
+  .pick-intro h1 { font-size: 27px; }
+  .pick-lead { font-size: 16px; }
+  .sc-toggle { padding: 18px 16px; }
+  .sc-panel { padding: 0 16px 20px; }
+  .farm-box { padding: 22px 18px; }
   .gate { margin-top: 10vh; }
 }
 @media (prefers-reduced-motion: reduce) {
