@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Onest:wght@400;500;600;700&family=Unbounded:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="ui.css">
   <style>
     :root {
       --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%);
@@ -397,32 +398,44 @@
 <body>
 
   <!-- 1. Экран ввода пароля -->
-  <div id="passwordScreen" class="modal-overlay">
-    <div class="window modal-content">
-      <h2>🔐 Доступ к симулятору</h2>
-      <p>Введите пароль, выданный вам для участия в тестировании. Если у вас нет пароля, пройдите <a href="index.html" style="color: var(--primary);">демо-режим</a>.</p>
-      <div class="input-group">
-        <input type="text" id="passwordInput" placeholder="Например: ALPHA-7821" autocomplete="off">
-        <button class="btn btn-primary" onclick="verifyPassword()">Войти в систему</button>
-      </div>
-      <div class="error-msg" id="errorMessage">Неверный пароль или лимит сессий исчерпан.</div>
-      <div class="success-msg" id="sessionInfo"></div>
+  <div id="passwordScreen" class="modal-overlay ui-light">
+    <div class="gate">
+      <p class="gate-brand">Лаборатория лидеров</p>
+      <h1>Доступ к симулятору</h1>
+      <p class="gate-text">Введите пароль, выданный для участия в тестировании. Если пароля нет, попробуйте <a href="index.html">демо-режим</a>.</p>
+      <label for="passwordInput">Пароль</label>
+      <input type="text" id="passwordInput" placeholder="Например: ALPHA-7821" autocomplete="off" onkeydown="if(event.key==='Enter'){verifyPassword()}">
+      <button class="ui-btn" onclick="verifyPassword()">Войти</button>
+      <div class="error-msg" id="errorMessage" role="alert">Неверный пароль или лимит сессий исчерпан.</div>
+      <div class="success-msg" id="sessionInfo" role="status"></div>
     </div>
   </div>
 
   <!-- 2. Экран выбора сценария -->
-  <div id="scenarioScreen" class="modal-overlay hidden">
-  <div class="window modal-content" style="max-width: 700px; max-height: 90vh; overflow-y: auto;">
-      <h2>📂 Выберите сценарий</h2>
-      <p>Выберите ситуацию, которую хотите отработать. Ваш прогресс и разбор будут сохранены.</p>
-      
-      <!-- Линейные сценарии -->
-      <div class="scenario-grid" id="scenarioList"></div>
-      
-      <!-- Секция Ant Farm (встраивается сюда) -->
-      <div id="antFarmSection" style="margin-top: 32px; border-top: 2px solid #e2e8f0; padding-top: 24px;"></div>
-      
-      <button class="btn" style="margin-top: 24px; background: #e2e8f0; color: var(--text-main);" onclick="logout()">← Выйти из системы</button>
+  <div id="scenarioScreen" class="modal-overlay hidden ui-light">
+    <div class="pick">
+      <div class="pick-bar">
+        <span class="pick-brand">Лаборатория лидеров</span>
+        <div class="pick-bar-right">
+          <span id="pickMeta"></span>
+          <button class="ui-link" type="button" onclick="logout()">Выйти</button>
+        </div>
+      </div>
+      <div class="pick-head">
+        <h1>Выберите сценарий</h1>
+        <p>Выберите ситуацию, которую хотите отработать. Прогресс и разбор сохраняются.</p>
+        <p class="pick-jump">Есть и командная симуляция: <a href="#antFarmBlock">Муравьиная ферма</a>.</p>
+      </div>
+      <div class="pick-layout">
+        <section aria-labelledby="pickTalks">
+          <h2 class="pick-sec" id="pickTalks">Разговор один на один</h2>
+          <div class="scenario-grid" id="scenarioList"></div>
+        </section>
+        <aside class="pick-side" id="antFarmBlock" aria-labelledby="pickTeam">
+          <h2 class="pick-sec" id="pickTeam">Командная симуляция</h2>
+          <div id="antFarmSection"></div>
+        </aside>
+      </div>
     </div>
   </div>
 
@@ -563,7 +576,7 @@
           localStorage.setItem('isDev', data.is_dev ? '1' : '0');
           
           errorEl.style.display = 'none';
-          sessionInfoEl.textContent = `✓ Доступ разрешён. Осталось сессий: ${remainingSessions}`;
+          sessionInfoEl.textContent = `Доступ разрешён. Осталось сессий: ${remainingSessions}`;
           sessionInfoEl.style.display = 'block';
 
           setTimeout(() => {
@@ -620,82 +633,93 @@
       return AVAILABLE_SCENARIOS;
     }
 
+    function updatePickMeta() {
+      const el = document.getElementById('pickMeta');
+      if (el) el.textContent = Number.isFinite(remainingSessions) ? `Осталось сессий: ${remainingSessions}` : '';
+    }
+
     async function renderScenarios() {
       SCENARIOS = await loadScenarios();
       const container = document.getElementById('scenarioList');
       const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const LEVELS = { easy: 'Лёгкий', medium: 'Средний', hard: 'Сложный' };
       container.innerHTML = SCENARIOS.map(scenario => `
-        <div class="scenario-card" onclick="selectScenario('${esc(scenario.id)}')">
-          <h3>${esc(scenario.title)}</h3>
-          <div class="role">${esc(scenario.role)}${LEVELS[scenario.difficulty] ? `<span class="level">${LEVELS[scenario.difficulty]}</span>` : ''}</div>
-          <div class="sc-block"><div class="sc-label">Ситуация</div><p>${esc(scenario.desc)}</p></div>
-          ${scenario.goal ? `<div class="sc-block"><div class="sc-label">Что нужно сделать</div><p class="sc-goal">${esc(scenario.goal)}</p></div>` : ''}
-          ${scenario.learningGoal || (scenario.skills && scenario.skills.length) ? `<div class="sc-block"><div class="sc-label">Чему учимся</div>${scenario.learningGoal ? `<p>${esc(scenario.learningGoal)}</p>` : ''}${scenario.skills && scenario.skills.length ? `<div class="sc-skills">${scenario.skills.map(k => `<span>${esc(k)}</span>`).join('')}</div>` : ''}</div>` : ''}
+        <div class="scenario-card" role="button" tabindex="0" onclick="selectScenario('${esc(scenario.id)}')" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.repeat){event.preventDefault();selectScenario('${esc(scenario.id)}')}">
+          <div class="sc-head">
+            <h3>${esc(scenario.title)}</h3>
+            <div class="role">${esc(scenario.role)}</div>
+            ${LEVELS[scenario.difficulty] ? `<div class="level">Сложность: ${LEVELS[scenario.difficulty].toLowerCase()}</div>` : ''}
+          </div>
+          <div class="sc-body">
+            <div class="sc-block"><div class="sc-label">Ситуация</div><p>${esc(scenario.desc)}</p></div>
+            ${scenario.goal ? `<div class="sc-block"><div class="sc-label">Что нужно сделать</div><p class="sc-goal">${esc(scenario.goal)}</p></div>` : ''}
+            ${scenario.learningGoal || (scenario.skills && scenario.skills.length) ? `<div class="sc-block"><div class="sc-label">Чему учимся</div>${scenario.learningGoal ? `<p>${esc(scenario.learningGoal)}</p>` : ''}${scenario.skills && scenario.skills.length ? `<div class="sc-skills">${scenario.skills.map(k => `<span>${esc(k)}</span>`).join('')}</div>` : ''}</div>` : ''}
+            <span class="sc-go">Начать</span>
+          </div>
         </div>
       `).join('');
+      updatePickMeta();
     }
 
-    // Рендер секции Ant Farm
+    // Рендер секции «Муравьиная ферма» (командная симуляция)
     async function renderAntFarmSection() {
       const container = document.getElementById('antFarmSection');
       if (!container) return;
+      const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const head = '<div class="farm-name">Муравьиная ферма</div><p class="farm-desc">Симуляция по дням: вы собираете колонию-команду, принимаете решения как руководитель и смотрите, как меняется её настроение.</p>';
 
       try {
         const res = await fetch(`${API_BASE}/api/farms?action=list`, {
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
             'x-access-code': userCode
           }
         });
-        
+
         if (!res.ok) {
-          container.innerHTML = '';
+          container.innerHTML = `<div class="farm-box">${head}<p class="farm-note">Список команд сейчас недоступен. Обновите страницу позже.</p></div>`;
           return;
         }
-        
+
         const data = await res.json();
         const { farms, remaining_sessions, active_farms_count } = data;
-        
+
         remainingSessions = remaining_sessions; // Синхронизируем локально
-        
-        let html = '<h3 style="font-size: 16px; margin-bottom: 12px; color: var(--text-muted);">🐜 Муравьиная ферма</h3>';
-        
+        updatePickMeta();
+
+        let html = `<div class="farm-box">${head}`;
+
         if (farms && farms.length > 0) {
-          html += '<div class="scenario-grid" style="margin-bottom: 16px;">';
+          html += '<div class="farm-list">';
           farms.forEach(farm => {
             const day = Math.max(1, (farm.current_day || 1) - 1);
             const metrics = farm.metrics || {};
             const mood = metrics.mood !== undefined ? Math.round(metrics.mood) : '?';
             const teamName = (farm.team_config && farm.team_config.team_name) || 'Команда';
-            
             html += `
-              <div class="scenario-card" onclick="window.location.href='ant_farm.html?session_id=${farm.id}'">
-                <h3>${teamName}</h3>
-                <div class="role">День ${day} • Настроение: ${mood}/10</div>
-                <p>Продолжить симуляцию</p>
-              </div>
-            `;
+              <div class="farm-row" role="button" tabindex="0" onclick="window.location.href='ant_farm.html?session_id=${encodeURIComponent(farm.id)}'" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.repeat){event.preventDefault();window.location.href='ant_farm.html?session_id=${encodeURIComponent(farm.id)}'}">
+                <div>
+                  <div class="farm-row-title">${esc(teamName)}</div>
+                  <div class="farm-row-meta">День ${day}, настроение ${mood} из 10</div>
+                </div>
+                <span class="farm-go">Продолжить</span>
+              </div>`;
           });
           html += '</div>';
         }
-        
+
         if (active_farms_count < 3 && remainingSessions > 0) {
-          html += `
-            <button class="btn btn-primary" onclick="createNewFarm()" style="width: 100%;">
-              + Создать новую команду (${active_farms_count}/3)
-            </button>
-          `;
+          html += `<button class="ui-btn" type="button" onclick="createNewFarm()">Создать команду</button><p class="farm-note">Занято слотов: ${active_farms_count} из 3</p>`;
         } else if (active_farms_count >= 3) {
-          html += '<p style="font-size: 14px; color: var(--text-muted);">Все 3 слота заняты — удалите одну ферму, чтобы создать новую</p>';
+          html += '<p class="farm-note">Все 3 слота заняты. Удалите одну команду, чтобы создать новую.</p>';
         } else if (!remainingSessions || remainingSessions <= 0) {
-          html += '<p style="font-size: 14px; color: var(--danger);">Нет доступных сессий — обратитесь за новым кодом</p>';
+          html += '<p class="farm-note bad">Нет доступных сессий. Обратитесь за новым кодом.</p>';
         }
-        
-        container.innerHTML = html;
+
+        container.innerHTML = html + '</div>';
       } catch (e) {
         console.error('renderAntFarmSection error:', e);
-        container.innerHTML = '';
+        container.innerHTML = `<div class="farm-box">${head}<p class="farm-note">Список команд сейчас недоступен. Обновите страницу позже.</p></div>`;
       }
     }
 
