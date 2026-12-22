@@ -279,6 +279,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
 var YM_ID = 112863535;
 var SITE_URL = 'https://my-pro-skills.ru/goschudo.html';
+var PROXY = 'https://stepik-leadership-course.vercel.app';
 function goal(n) { try { if (typeof ym === 'function') ym(YM_ID, 'reachGoal', n); } catch (e) {} }
 
 /* ---------- данные ---------- */
@@ -450,7 +451,7 @@ function show(id) {
 function postWish(d) {
   var ctl = window.AbortController ? new AbortController() : null;
   var t = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
-  return fetch('/api/wish', {
+  return fetch(PROXY + '/api/wish', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ category: d.cat, service: d.svc === 'custom' ? 'custom' : d.svc, custom: d.svc === 'custom' }),
     signal: ctl ? ctl.signal : undefined
@@ -921,7 +922,7 @@ function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0'); }
 (function loadStats() {
   var ctl = window.AbortController ? new AbortController() : null;
   var t = setTimeout(function () { if (ctl) ctl.abort(); }, 4000);
-  fetch('/api/wish', { signal: ctl ? ctl.signal : undefined }).then(function (r) { clearTimeout(t); return r.ok ? r.json() : null; }).then(function (j) {
+  fetch(PROXY + '/api/wish', { signal: ctl ? ctl.signal : undefined }).then(function (r) { clearTimeout(t); return r.ok ? r.json() : null; }).then(function (j) {
     if (!j || !j.ok || !j.total) return;
     var li = document.createElement('li');
     var b = document.createElement('b'); b.textContent = fmt(j.total);
