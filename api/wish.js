@@ -16,7 +16,7 @@ const CATEGORIES = new Set([
   'jobless', 'offer', 'rate', 'news', 'custom'
 ]);
 const SERVICES = new Set([
-  'nerves', 'sea', 'debts', 'sleep', 'raise', 'gym', 'inbox', 'savings', 'weekend', 'courage', 'calm'
+  'nerves', 'sea', 'debts', 'sleep', 'raise', 'gym', 'inbox', 'savings', 'weekend', 'courage', 'calm', 'hire'
 ]);
 
 const DAILY_CAP = 100000;
