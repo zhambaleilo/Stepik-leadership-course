@@ -12,10 +12,11 @@ import { rateLimit, dailyCap } from './_guard.js';
 // Коды должны совпадать со списками в goschudo.html (CATEGORIES и SERVICES, поле id).
 // 'custom' в категориях означает «своя категория»: сам текст на сервер не передаётся.
 const CATEGORIES = new Set([
-  'burnout', 'monday', 'chats', 'mfc_cat', 'mortgage', 'parent', 'student', 'freelance', 'custom'
+  'burnout', 'monday', 'chats', 'mfc_cat', 'mortgage', 'parent', 'student', 'freelance',
+  'jobless', 'offer', 'rate', 'news', 'custom'
 ]);
 const SERVICES = new Set([
-  'nerves', 'sea', 'debts', 'sleep', 'raise', 'gym', 'inbox', 'savings', 'weekend', 'courage'
+  'nerves', 'sea', 'debts', 'sleep', 'raise', 'gym', 'inbox', 'savings', 'weekend', 'courage', 'calm'
 ]);
 
 const DAILY_CAP = 100000;
