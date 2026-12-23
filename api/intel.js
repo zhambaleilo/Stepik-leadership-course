@@ -228,7 +228,9 @@ async function vkSearch(q) {
   const key = process.env.VK_SERVICE_TOKEN;
   if (!key) return { status: 'no_key', items: [] };
   try {
-    const s1 = await vkCall('newsfeed.search', { q: String(q).slice(0, 150), count: '20', extended: '0' }, key);
+    // start_time: без него VK отдаёт только недавние посты, берём полгода.
+    const since = String(Math.floor(Date.now() / 1000) - 180 * 86400);
+    const s1 = await vkCall('newsfeed.search', { q: String(q).slice(0, 150), count: '20', extended: '0', start_time: since }, key);
     if (s1.status !== 200) return { status: s1.status, items: [] };
     const posts = ((s1.data && s1.data.items) || []).filter(p => p && p.id && p.owner_id && cleanTxt(p.text).length >= 40);
     const out = posts.slice(0, 5).map(p => ({ title: cleanTxt(p.text).slice(0, 90), snippet: cleanTxt(p.text).slice(0, 350), link: `https://vk.com/wall${p.owner_id}_${p.id}`, source: 'vk' }));
