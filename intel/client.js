@@ -98,7 +98,7 @@
     $('togglePw').addEventListener('click', function () {
       var pw = $('pw'); var show = pw.type === 'password';
       pw.type = show ? 'text' : 'password';
-      this.textContent = show ? '🙈' : '👁';
+      this.textContent = show ? 'Скрыть' : 'Показать';
       this.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
       pw.focus();
     });

@@ -4,113 +4,162 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Market Intel · вход</title>
+<title>Market Intel: проверка идеи по цифровым следам</title>
 <meta name="description" content="Оценка рыночного потенциала мини-продукта по цифровым следам. Нет следов — нет вывода.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="intel.css">
+<link rel="stylesheet" href="landing.css">
 </head>
-<body data-page="login">
-<div class="bg"></div><div class="grid-lines"></div>
-<div class="aurora"><i></i><i></i><i></i></div><div class="grain"></div>
+<body data-page="login" class="lp">
 
-<main class="login-shell">
-  <section class="login-left">
-    <div class="brand"><span class="dot"></span> Market Intel</div>
-    <h1>Рынок отвечает<br>раньше, чем вы строите.</h1>
-    <p class="lead">Опишите продукт и боли аудитории её собственными словами. Инструмент соберёт цифровые следы — обсуждения, жалобы, аналоги — и вынесет вердикт только по тому, что реально нашёл.</p>
-
-    <div class="principles">
-      <div class="principle"><span class="n">1</span><div><b>Нет следов — нет вывода.</b><div class="hint">Если доказательства не найдены, вы увидите «Недостаточно данных», а не выдуманный балл.</div></div></div>
-      <div class="principle"><span class="n">2</span><div><b>Каждое утверждение со ссылкой.</b><div class="hint">Конкуренты, тренды и сегменты появляются только если опираются на конкретный источник.</div></div></div>
-      <div class="principle"><span class="n">3</span><div><b>Пакет тратится только на результат.</b><div class="hint">Сбой источников или модели не списывает анализ. Повторный просмотр отчёта бесплатен.</div></div></div>
+<header class="lp-bar">
+  <div class="lp-bar-in">
+    <a class="lp-brand" href="#top">Market Intel</a>
+    <nav class="lp-nav" aria-label="Разделы страницы">
+      <a href="#inside">Что в отчёте</a>
+      <a href="#difference">Отличия</a>
+      <a href="#how">Как работает</a>
+    </nav>
+    <div class="lp-bar-actions">
+      <a class="lp-link" href="https://my-pro-skills.ru">На сайт</a>
+      <button type="button" class="lp-btn lp-btn-quiet" id="openLogin">Войти</button>
     </div>
+  </div>
+</header>
 
-    <div class="ticker" aria-hidden="true">
-      <div class="bar"><span class="micro">поток следов</span><span class="spacer"></span><span class="micro">demo</span></div>
-      <div class="feed"><div>
-        r/nursing · «опять двойная смена без спроса»<br>
-        r/socialskills · «боюсь включать камеру на дейли»<br>
-        hn · «shift scheduling for small clinics»<br>
-        r/productivity · «не могу начать задачу без дедлайна»<br>
-        r/nursing · «считаю переработки в заметках»<br>
-        r/careerguidance · «стыдно задавать вопросы вслух»<br>
-        r/nursing · «опять двойная смена без спроса»<br>
-        r/socialskills · «боюсь включать камеру на дейли»<br>
-        hn · «shift scheduling for small clinics»<br>
-        r/productivity · «не могу начать задачу без дедлайна»<br>
-        r/nursing · «считаю переработки в заметках»<br>
-        r/careerguidance · «стыдно задавать вопросы вслух»
-      </div></div>
-    </div>
-  </section>
+<main id="top">
 
-  <section class="login-right">
-    <div class="card login-card">
-      <div class="micro">доступ по паролю</div>
-      <h2 style="margin:8px 0 6px">Вход в кабинет</h2>
-      <p class="hint" style="margin-bottom:18px">Пароль выдаётся вместе с пакетом анализов.</p>
-      <form id="loginForm" novalidate>
-        <label class="lbl micro" for="pw">пароль</label>
-        <div class="pw-wrap">
-          <input class="field" id="pw" type="password" autocomplete="current-password" placeholder="••••••••••" required>
-          <button class="btn icon" type="button" id="togglePw" aria-label="Показать пароль" title="Показать пароль">👁</button>
-        </div>
-        <div class="err" id="err" role="alert" aria-live="assertive"></div>
-        <button class="btn primary" id="go" type="submit" style="width:100%;justify-content:center;margin-top:6px">Войти</button>
-      </form>
-      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <a class="btn ghost sm" href="app.html?demo=1">Посмотреть пример отчёта</a>
-        <a class="hint" href="https://my-pro-skills.ru">← на сайт</a>
+  <section class="lp-hero" aria-labelledby="lpTitle">
+    <div class="lp-hero-text">
+      <h1 id="lpTitle">Рынок отвечает раньше, чем вы строите</h1>
+      <p class="lp-lead">Опишите продукт и боли аудитории её собственными словами. Инструмент соберёт цифровые следы: обсуждения, жалобы, аналоги. И вынесет вердикт только по тому, что реально нашёл.</p>
+      <div class="lp-cta">
+        <a class="lp-btn lp-btn-primary" href="app.html?demo=1">Посмотреть пример отчёта</a>
+        <button type="button" class="lp-btn lp-btn-ghost" id="openLogin2">У меня есть пароль</button>
       </div>
-      <p class="hint" id="originNote" style="margin-top:14px"></p>
+      <ul class="lp-proof">
+        <li><b>Нет следов, нет вывода.</b> Без доказательств вы увидите «Недостаточно данных», а не выдуманный балл.</li>
+        <li><b>Каждое утверждение со ссылкой.</b> Конкуренты, тренды и сегменты только с источником.</li>
+        <li><b>Пакет тратится только на результат.</b> Сбой источников или модели анализ не списывает.</li>
+      </ul>
+      <p class="lp-below">Ниже: <a href="#inside">что входит в отчёт</a>, <a href="#difference">чем он отличается от ответа нейросети</a> и <a href="#how">как всё работает</a>.</p>
     </div>
+
+    <figure class="lp-report" aria-labelledby="repCap">
+      <figcaption id="repCap" class="lp-report-cap">Так выглядит отчёт. Условный пример, данные вымышленные.</figcaption>
+      <div class="lp-report-body">
+        <div class="lp-report-head">
+          <div>
+            <p class="lp-report-name">КОНФИ</p>
+            <p class="lp-report-desc">10-дневный тренажёр уверенности в Telegram для молодых специалистов</p>
+          </div>
+          <div class="lp-score" aria-label="Балл 63 из 100">
+            <span class="lp-score-n">63</span><span class="lp-score-of">/100</span>
+          </div>
+        </div>
+        <p class="lp-verdict">Вердикт: стоит тестировать</p>
+
+        <ul class="lp-signals" aria-label="Пять сигналов">
+          <li><span class="lp-sig-name">Спрос</span><span class="lp-bar-track"><i style="width:72%"></i></span><span class="lp-sig-val">72</span></li>
+          <li><span class="lp-sig-name">Нерешённая боль</span><span class="lp-bar-track"><i style="width:68%"></i></span><span class="lp-sig-val">68</span></li>
+          <li><span class="lp-sig-name">Готовность платить</span><span class="lp-bar-track"><i style="width:41%"></i></span><span class="lp-sig-val">41</span></li>
+          <li><span class="lp-sig-name">Слабость конкурентов</span><span class="lp-bar-track"><i style="width:58%"></i></span><span class="lp-sig-val">58</span></li>
+          <li><span class="lp-sig-name">Доступность аудитории</span><span class="lp-bar-track"><i style="width:77%"></i></span><span class="lp-sig-val">77</span></li>
+        </ul>
+
+        <div class="lp-quotes">
+          <p class="lp-quotes-h">Следы, на которых построен вывод</p>
+          <blockquote>«боюсь включать камеру на дейли» <cite>обсуждение, источник 1</cite></blockquote>
+          <blockquote>«стыдно задавать вопросы вслух» <cite>обсуждение, источник 2</cite></blockquote>
+        </div>
+        <p class="lp-coverage">Покрытие: 4 источника, 5 из 5 сигналов измерено</p>
+      </div>
+    </figure>
   </section>
-</main>
 
-<div class="mi-wrap">
-
-  <section class="mi-sec" aria-labelledby="miValue">
-    <h2 id="miValue">Что вы получаете</h2>
-    <p class="mi-sub">Отчёт, в котором каждый вывод можно проверить. Не мнение нейросети, а собранные следы и прозрачный подсчёт.</p>
-    <dl class="mi-list">
+  <section class="lp-sec" id="inside" aria-labelledby="miValue">
+    <div class="lp-sec-head">
+      <h2 id="miValue">Что входит в отчёт</h2>
+      <p>Каждый вывод можно проверить. Не мнение нейросети, а собранные следы и прозрачный подсчёт.</p>
+    </div>
+    <dl class="lp-list">
       <div><dt>Вердикт и балл из 100</dt><dd>Балл считает код по заданным весам: спрос 30%, нерешённая боль 25%, готовность платить 20%, слабость конкурентов 15%, доступность аудитории 10%. Языковая модель его не придумывает.</dd></div>
-      <div><dt>Пять сигналов со ссылками</dt><dd>Спрос, нерешённая боль, готовность платить, слабость конкурентов и доступность аудитории. Каждый сигнал показан вместе с цитатами и источниками, на которых он основан.</dd></div>
+      <div><dt>Пять сигналов со ссылками</dt><dd>Каждый сигнал показан вместе с цитатами и источниками, на которых он основан.</dd></div>
       <div><dt>Честное покрытие</dt><dd>Видно, сколько следов дал каждый источник и сколько сигналов удалось измерить. Неизмеренные сигналы помечены, а не заполнены догадками.</dd></div>
       <div><dt>Конкуренты, тренды, сегменты</dt><dd>Появляются в отчёте только если опираются на конкретный источник. Нет источника, нет утверждения.</dd></div>
     </dl>
   </section>
 
-  <section class="mi-sec" aria-labelledby="miDiff">
-    <h2 id="miDiff">Чем это отличается от вопроса нейросети</h2>
-    <p class="mi-sub">Обычный ИИ-чат ответит на любой вопрос о рынке, даже если данных нет. Market Intel построен вокруг обратного правила.</p>
-    <div class="mi-compare" role="table" aria-label="Сравнение обычного ИИ-ответа и Market Intel">
-      <div class="mi-row mi-head" role="row"><span role="columnheader">Вопрос</span><span role="columnheader">Обычный ИИ-ответ</span><span role="columnheader">Market Intel</span></div>
-      <div class="mi-row" role="row"><span role="cell">Что если данных нет?</span><span role="cell">Уверенный ответ всё равно будет</span><span role="cell">«Недостаточно данных», вердикта нет</span></div>
-      <div class="mi-row" role="row"><span role="cell">Откуда оценка?</span><span role="cell">Её формулирует модель</span><span role="cell">Её считает код по видимым весам</span></div>
-      <div class="mi-row" role="row"><span role="cell">Можно ли проверить?</span><span role="cell">Источники часто не названы</span><span role="cell">Каждое утверждение со ссылкой</span></div>
-      <div class="mi-row" role="row"><span role="cell">Что при сбое?</span><span role="cell">Ответ может быть неполным без предупреждения</span><span role="cell">Сбой источников или модели не списывает анализ из пакета</span></div>
+  <section class="lp-sec" id="difference" aria-labelledby="miDiff">
+    <div class="lp-sec-head">
+      <h2 id="miDiff">Чем это отличается от вопроса нейросети</h2>
+      <p>Обычный ИИ-чат ответит на любой вопрос о рынке, даже если данных нет. Market Intel построен вокруг обратного правила.</p>
+    </div>
+    <div class="lp-compare" role="table" aria-label="Сравнение обычного ИИ-ответа и Market Intel">
+      <div class="lp-row lp-row-head" role="row"><span role="columnheader">Вопрос</span><span role="columnheader">Обычный ИИ-ответ</span><span role="columnheader">Market Intel</span></div>
+      <div class="lp-row" role="row"><span role="cell">Что если данных нет?</span><span role="cell" data-label="Обычный ИИ-ответ">Уверенный ответ всё равно будет</span><span role="cell" data-label="Market Intel">«Недостаточно данных», вердикта нет</span></div>
+      <div class="lp-row" role="row"><span role="cell">Откуда оценка?</span><span role="cell" data-label="Обычный ИИ-ответ">Её формулирует модель</span><span role="cell" data-label="Market Intel">Её считает код по видимым весам</span></div>
+      <div class="lp-row" role="row"><span role="cell">Можно ли проверить?</span><span role="cell" data-label="Обычный ИИ-ответ">Источники часто не названы</span><span role="cell" data-label="Market Intel">Каждое утверждение со ссылкой</span></div>
+      <div class="lp-row" role="row"><span role="cell">Что при сбое?</span><span role="cell" data-label="Обычный ИИ-ответ">Ответ может быть неполным без предупреждения</span><span role="cell" data-label="Market Intel">Сбой источников или модели не списывает анализ из пакета</span></div>
     </div>
   </section>
 
-  <section class="mi-sec" aria-labelledby="miHow">
-    <h2 id="miHow">Как это работает</h2>
-    <ol class="mi-steps">
-      <li><b>Опишите продукт.</b> Название, для кого он, цена и от одной до трёх болей аудитории её собственными словами.</li>
-      <li><b>Инструмент ищет следы.</b> Обсуждения, жалобы и аналоги в открытых источниках. Подбор запросов строится по вашим формулировкам болей.</li>
-      <li><b>Вы получаете отчёт.</b> Вердикт, пять сигналов, покрытие источников и ссылки. Резюме можно скопировать, данные выгрузить в JSON.</li>
+  <section class="lp-sec" id="how" aria-labelledby="miHow">
+    <div class="lp-sec-head">
+      <h2 id="miHow">Как это работает</h2>
+    </div>
+    <ol class="lp-steps">
+      <li><b>Опишите продукт</b><span>Название, для кого он, цена и от одной до трёх болей аудитории её собственными словами.</span></li>
+      <li><b>Инструмент ищет следы</b><span>Обсуждения, жалобы и аналоги в открытых источниках. Запросы строятся по вашим формулировкам болей.</span></li>
+      <li><b>Вы получаете отчёт</b><span>Вердикт, пять сигналов, покрытие источников и ссылки. Резюме можно скопировать, данные выгрузить в JSON.</span></li>
     </ol>
   </section>
 
-  <section class="mi-sec mi-limits" aria-labelledby="miLimits">
-    <h2 id="miLimits">Чего он не заменяет</h2>
-    <p class="mi-sub">Market Intel оценивает рынок по открытым цифровым следам. Это быстрая проверка идеи до того, как на неё потрачены время и бюджет. Разговоры с настоящими клиентами и тест продукта она не заменяет.</p>
+  <section class="lp-end" aria-labelledby="miEnd">
+    <h2 id="miEnd">Начните с примера</h2>
+    <p>Market Intel оценивает рынок по открытым цифровым следам. Это быстрая проверка идеи до того, как на неё потрачены время и бюджет. Разговоры с настоящими клиентами и тест продукта она не заменяет.</p>
+    <div class="lp-cta">
+      <a class="lp-btn lp-btn-primary" href="app.html?demo=1">Посмотреть пример отчёта</a>
+      <button type="button" class="lp-btn lp-btn-ghost" id="openLogin3">Войти по паролю</button>
+    </div>
   </section>
 
-</div>
+</main>
+
+<footer class="lp-foot">
+  <a href="https://my-pro-skills.ru">На сайт my-pro-skills.ru</a>
+  <span class="hint" id="originNote"></span>
+</footer>
+
+<dialog id="loginDlg" class="lp-dlg" aria-labelledby="dlgTitle">
+  <form method="dialog" class="lp-dlg-close"><button class="lp-link" aria-label="Закрыть окно входа">Закрыть</button></form>
+  <h2 id="dlgTitle">Вход в кабинет</h2>
+  <p class="lp-dlg-sub">Пароль выдаётся вместе с пакетом анализов.</p>
+  <form id="loginForm" novalidate>
+    <label class="lp-lbl" for="pw">Пароль</label>
+    <div class="pw-wrap">
+      <input class="field" id="pw" type="password" autocomplete="current-password" required>
+      <button class="btn icon" type="button" id="togglePw" aria-label="Показать пароль" title="Показать пароль">Показать</button>
+    </div>
+    <div class="err" id="err" role="alert" aria-live="assertive"></div>
+    <button class="lp-btn lp-btn-primary lp-btn-block" id="go" type="submit">Войти</button>
+  </form>
+</dialog>
 
 <div id="toasts" aria-live="polite"></div>
 <script src="client.js"></script>
+<script>
+(function () {
+  var dlg = document.getElementById('loginDlg');
+  function open() {
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    document.getElementById('pw').focus();
+  }
+  ['openLogin', 'openLogin2', 'openLogin3'].forEach(function (id) {
+    var b = document.getElementById(id); if (b) b.addEventListener('click', open);
+  });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  if (location.hash === '#login') open();
+})();
+</script>
 </body>
 </html>
