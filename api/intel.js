@@ -124,7 +124,21 @@ function parseRss(xml, source, limit = 6) {
 
 // ---------- источники ----------
 // Яндекс Search API v2: ответ — JSON { rawData: base64(XML) }, внутри — group/doc, подсветка <hlword>.
+// Яндекс отвечает 429, если несколько запросов уходят одновременно: ставим их в очередь с интервалом
+// и один раз повторяем запрос, получивший 429.
+let yGate = Promise.resolve();
+function yandexSlot(gapMs = 300) {
+  const p = yGate.then(() => new Promise(r => setTimeout(r, gapMs)));
+  yGate = p;
+  return p;
+}
 async function yandexSearch(q, geo, lr) {
+  const first = await yandexSearchOnce(q, geo, lr);
+  if (first.status !== 429) return first;
+  await new Promise(r => setTimeout(r, 700));
+  return yandexSearchOnce(q, geo, lr);
+}
+async function yandexSearchOnce(q, geo, lr) {
   const key = process.env.YANDEX_SEARCH_API_KEY, folder = process.env.YANDEX_FOLDER_ID;
   if (!key || !folder) return { status: 'no_key', items: [] };
   const ru = geo === 'RU';
@@ -138,6 +152,7 @@ async function yandexSearch(q, geo, lr) {
     ...(ru ? { region: String(lr || 225) } : {})
   });
   try {
+    await yandexSlot();
     const r = await sreq('POST', 'https://searchapi.api.cloud.yandex.net/v2/web/search', { Authorization: `Api-Key ${key}`, 'Content-Type': 'application/json' }, body, 2500);
     if (r.status !== 200) return { status: r.status, items: [] };
     const xml = Buffer.from(JSON.parse(r.text).rawData || '', 'base64').toString('utf8');
@@ -222,6 +237,7 @@ async function vkCall(method, params, key) {
   const r = await sreq('POST', `https://api.vk.com/method/${method}`, { 'Content-Type': 'application/x-www-form-urlencoded' }, body, 1500);
   if (r.status !== 200) return { status: r.status };
   const j = JSON.parse(r.text);
+  if (j.error) console.log('VK error', method, j.error.error_code, String(j.error.error_msg || '').slice(0, 200));
   return j.error ? { status: `vk_${j.error.error_code}` } : { status: 200, data: j.response };
 }
 async function vkSearch(q) {
@@ -281,8 +297,8 @@ async function gatherSignals(plan, geo, lr) {
       jobs.push(['yandex:reviews', () => yandexSearch(`${ruQ[ruQ.length > 1 ? 1 : 0]} ${RU_REVIEWS}`, geo, lr)]);
     }
   }
-  plan.queries.forEach(q => jobs.push(['reddit:all', () => redditRss(q)]));
-  if (plan.queries[0]) plan.subreddits.forEach(s => jobs.push([`reddit:r/${s}`, () => redditRss(plan.queries[0], s)]));
+  if (!(ru && yOn)) plan.queries.forEach(q => jobs.push(['reddit:all', () => redditRss(q)]));
+  if (!(ru && yOn) && plan.queries[0]) plan.subreddits.forEach(s => jobs.push([`reddit:r/${s}`, () => redditRss(plan.queries[0], s)]));
   if (!(ru && yOn)) plan.hn_queries.forEach(q => jobs.push(['hn', () => hnSearch(q)]));   // для русскоязычных ниш HN даёт шум
   const vq = plan.video_queries[0] || (ru ? ruQ[0] : plan.queries[0]);
   if (vq && process.env.YOUTUBE_API_KEY) jobs.push(['youtube', () => youtubeComments(vq, geo)]);
@@ -826,4 +842,4 @@ export default async function handler(req, res) {
 }
 
 // для автотестов чистых функций
-export const _t = { dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };
+export const _t = { yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };
