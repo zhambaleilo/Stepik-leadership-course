@@ -47,8 +47,24 @@
             </div>
             <div>
               <label class="lbl micro" for="f_geo">рынок</label>
-              <select class="field" id="f_geo"><option value="RU">Россия</option><option value="EN">Англоязычный</option></select>
+              <select class="field" id="f_geo"><option value="RU">Россия</option><option value="EU">Европа</option><option value="US">США</option></select>
             </div>
+          </div>
+
+          <div id="cityRow" style="margin-top:12px">
+            <label class="lbl micro" for="f_city">город (необязательно)</label>
+            <select class="field" id="f_city">
+              <option value="">Вся Россия</option>
+              <option value="moscow">Москва</option><option value="spb">Санкт-Петербург</option>
+              <option value="novosibirsk">Новосибирск</option><option value="ekaterinburg">Екатеринбург</option>
+              <option value="kazan">Казань</option><option value="nizhny">Нижний Новгород</option>
+              <option value="samara">Самара</option><option value="krasnodar">Краснодар</option>
+              <option value="rostov">Ростов-на-Дону</option><option value="ufa">Уфа</option>
+              <option value="chelyabinsk">Челябинск</option><option value="perm">Пермь</option>
+              <option value="voronezh">Воронеж</option><option value="krasnoyarsk">Красноярск</option>
+              <option value="omsk">Омск</option><option value="volgograd">Волгоград</option>
+            </select>
+            <div class="hint">Город влияет на выдачу Яндекса; соцсети и форумы ищутся по всей стране.</div>
           </div>
 
           <label class="lbl micro" for="f_price" style="margin-top:12px">модель цены</label>
@@ -107,6 +123,7 @@
         <label class="switch"><input type="checkbox" id="v_motion" checked><span class="tr"></span>анимация</label>
         <span class="spacer"></span>
         <button class="btn ghost sm" id="copyBtn" type="button" disabled>Копировать резюме</button>
+        <button class="btn ghost sm" id="pdfBtn" type="button" disabled>Скачать PDF</button>
         <button class="btn ghost sm" id="exportBtn" type="button" disabled>Экспорт JSON</button>
         <button class="btn ghost sm" id="resetView" type="button">Сбросить вид</button>
       </div>
@@ -124,6 +141,7 @@
 </footer>
 
 <div id="toasts" aria-live="polite"></div>
+<script src="report-print.js"></script>
 <script src="client.js"></script>
 </body>
 </html>
