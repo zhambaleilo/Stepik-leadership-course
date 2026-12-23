@@ -74,8 +74,13 @@
     if (r.status === 0) return 'Нет связи с сервером. ' + what;
     if (!r.json) return 'Сервер не уложился во время ответа или временно недоступен. ' + what;
     if (e === 'package_exhausted') return 'Пакет анализов исчерпан. Обратитесь за продлением.';
+    if (e === 'user_daily_limit') return 'Лимит анализов на сегодня исчерпан. Он обновится завтра в 00:00 по Москве.';
+    if (e === 'deep_daily_limit') return 'Лимит разборов идеи на сегодня исчерпан. Он обновится завтра в 00:00 по Москве.';
     if (e === 'daily_cap') return m || 'Дневной лимит анализов исчерпан. Попробуйте завтра.';
     if (e === 'too_many_requests' || e === 'too_many_attempts') return 'Слишком много запросов. Подождите минуту и повторите.';
+    if (e === 'deep_disabled') return 'Разбор идеи не включён в вашем пакете. Обратитесь за подключением.';
+    if (e === 'deep_exhausted') return 'Лимит разборов идеи исчерпан. Обратитесь за продлением.';
+    if (e === 'collect_first') return 'Сначала нужно собрать данные о конкурентах. Повторите разбор.';
     if (e === 'too_soon') return 'Повторить можно через минуту после предыдущей попытки.';
     if (e === 'guard_unavailable' || e === 'migration_missing') return 'Сервис временно недоступен. ' + what;
     if (e === 'server_misconfigured') return 'Сервис ещё не настроен: сообщите владельцу.';
@@ -126,19 +131,30 @@
     ['competition', 'Слабость конкурентов', '100 — конкуренты слабые, 0 — рынок перегрет', 'var(--magenta)', 0.15],
     ['audience_reach', 'Доступность аудитории', 'Есть ли места, где аудитория собрана', 'var(--violet)', 0.10]
   ];
-  var state = { current: null, demo: false, busy: false, items: [], views: store.json('intel.views', []), lastDeleted: null };
+  var state = { current: null, demo: false, busy: false, deepQuota: null, items: [], views: store.json('intel.views', []), lastDeleted: null };
 
   function setStatus(t, isErr, spin) {
     var s = $('status');
     s.className = 'status' + (isErr ? ' err' : '');
     s.innerHTML = (spin ? '<span class="spin" aria-hidden="true"></span>' : '') + esc(t || '');
   }
+  function setDeepQuota(d) { if (d) state.deepQuota = d; }
+  function cityName(k) { var o = $('f_city') && $('f_city').querySelector('option[value="' + k + '"]'); return o ? o.textContent : ''; }
+  function geoLabel(b) {
+    b = b || {};
+    if (b.target_geo === 'RU' || !b.target_geo) return b.target_city && cityName(b.target_city) ? 'Россия, ' + cityName(b.target_city) : 'Россия';
+    if (b.target_geo === 'EU') return 'Европа';
+    if (b.target_geo === 'US') return 'США';
+    if (b.target_geo === 'EN') return 'Англоязычный рынок';
+    return '';
+  }
   function setQuota(q) {
     var el = $('quota');
     if (!q) { el.textContent = 'Пакет: —'; el.className = 'quota'; return; }
-    el.textContent = 'Осталось ' + q.remaining + ' из ' + q.limit;
-    el.className = 'quota' + (q.remaining <= 0 ? ' zero' : q.remaining <= 3 ? ' low' : '');
-    $('runBtn').dataset.empty = q.remaining <= 0 ? '1' : '';
+    var dayOut = !!(q.day && q.day.remaining <= 0);
+    el.textContent = 'Осталось ' + q.remaining + ' из ' + q.limit + (q.day ? ' · сегодня ' + q.day.remaining + ' из ' + q.day.limit : '');
+    el.className = 'quota' + (q.remaining <= 0 || dayOut ? ' zero' : q.remaining <= 3 ? ' low' : '');
+    $('runBtn').dataset.empty = q.remaining <= 0 ? 'pkg' : dayOut ? 'day' : '';
   }
 
   // ---------- демо-отчёт: интерфейс можно изучить без пароля и без расхода пакета ----------
@@ -187,6 +203,10 @@
   ];
 
   // ---------- рендер ----------
+  function allTraces(run) {
+    var rep = run.report || {}, sn = Array.isArray(run.signals) ? run.signals : [];
+    return sn.concat(rep.deep && Array.isArray(rep.deep.traces) ? rep.deep.traces : []);
+  }
   function evChips(idx, sn) {
     return (idx || []).map(function (i) {
       var s = sn[i], u = s && safeUrl(s.link);
@@ -219,7 +239,7 @@
 
   function renderEmpty() {
     state.current = null; state.demo = false;
-    $('exportBtn').disabled = true; $('copyBtn').disabled = true;
+    $('exportBtn').disabled = true; $('copyBtn').disabled = true; $('pdfBtn').disabled = true;
     $('result').innerHTML =
       '<section class="card empty-hero"><div class="ring"><span style="font-size:30px">📡</span></div>' +
       '<h2>Здесь появится отчёт</h2>' +
@@ -240,7 +260,7 @@
   }
 
   function renderNoData(d) {
-    state.current = null; $('exportBtn').disabled = true; $('copyBtn').disabled = true;
+    state.current = null; $('exportBtn').disabled = true; $('copyBtn').disabled = true; $('pdfBtn').disabled = true;
     var cov = d.coverage || {}, st = cov.stats || {};
     var un = Array.isArray(cov.unavailable) ? cov.unavailable : [];
     var blocked = un.length > 0;
@@ -293,7 +313,7 @@
 
   function renderReport(run) {
     state.current = run;
-    $('exportBtn').disabled = false; $('copyBtn').disabled = false;
+    $('exportBtn').disabled = false; $('copyBtn').disabled = false; $('pdfBtn').disabled = false;
     var rep = run.report || {}, sig = rep.signals || {}, sn = Array.isArray(run.signals) ? run.signals : [], cov = rep.coverage;
     var tone = run.score >= 70 ? 'high' : run.score >= 45 ? 'mid' : 'low';
     var partial = cov && cov.measured_signals != null && cov.measured_signals < 5;
@@ -364,7 +384,7 @@
       '</svg><div class="val"><b>' + esc(run.score) + '</b><small>ИЗ 100</small></div></div>' +
       '<div style="min-width:240px;flex:1"><div class="micro">вердикт</div><h2 style="margin:6px 0 8px">' + esc(run.verdict) + '</h2>' +
       '<p class="dim" style="font-size:13.5px">' + esc((run.brief && run.brief.product_name) || '') + ' · ' + esc(fmtDate(run.created_at)) +
-      (run.brief && run.brief.category ? ' · ' + esc(run.brief.category) : '') + '</p>' +
+      (run.brief && run.brief.category ? ' · ' + esc(run.brief.category) : '') + (geoLabel(run.brief) ? ' · ' + esc(geoLabel(run.brief)) : '') + '</p>' +
       (rep.summary ? '<p style="margin-top:12px">' + esc(rep.summary) + '</p>' : '') + '</div></div>' +
       (partial ? '<div class="notice" style="margin-top:15px"><b>По неполным данным.</b> Измерено ' + esc(cov.measured_signals) + ' из 5 сигналов: непокрытые не обнулены, а исключены из итога, балл пересчитан по измеренным.</div>' : '') +
       '</section>' +
@@ -379,15 +399,106 @@
             ? '<div class="notice">Попытки исчерпаны: сегменты выделить не удалось.</div>'
             : '<button type="button" class="btn" id="enrichBtn">Выделить сегменты</button> <span id="enrichSt" class="dim" style="font-size:13.5px"></span>')) +
       '</section>' +
+      deepCard(run, sn) +
       coverageCard(cov) +
       '<section class="card"><details class="traces"' + (prefs.traces === 'cited' ? ' open' : '') + '><summary>Найденные следы (' + sn.length + ')</summary><ul class="sn">' + traceItems + '</ul></details></section>';
 
     var eb = $('enrichBtn'); if (eb) eb.addEventListener('click', enrich);
+    var db = $('deepBtn'); if (db) db.addEventListener('click', deepDive);
     document.querySelectorAll('#hist button').forEach(function (b) { b.classList.toggle('on', b.dataset.id === run.id); });
     if (!state.demo) $('result').scrollIntoView({ block: 'start', behavior: prefs.motion ? 'smooth' : 'auto' });
   }
 
   function rerender() { if (state.current) renderReport(state.current); }
+
+  // ---------- разбор идеи ----------
+  var DEMO_DEEP = {
+    ok: true, traces: [
+      { idx: 6, source: 'yandex', competitor: 'Планировщики для клиник', kind: 'pricing', title: 'Тарифы планировщика для клиник', snippet: 'Тариф для отделения: от 4 900 руб/мес за 20 сотрудников, для отдельного сотрудника не предусмотрен.', link: 'https://example.org/demo-pricing' },
+      { idx: 7, source: 'yandex', competitor: 'Общие календари и таблицы', kind: 'reviews', title: 'Отзывы: таблица для учёта смен', snippet: 'Таблицу приходится править каждую смену, формулы ломаются при переносе дня.', link: 'https://example.org/demo-reviews' }
+    ],
+    competitor_analysis: [
+      { name: 'Планировщики для клиник', strengths: ['Готовые правила для администрации'], weaknesses: ['Не рассчитаны на личный учёт часов сотрудником'], evidence_idx: [4, 6] },
+      { name: 'Общие календари и таблицы', strengths: ['Бесплатно и привычно'], weaknesses: ['Формулы ломаются при переносе дня'], evidence_idx: [3, 7] }
+    ],
+    positioning: 'Личный инструмент сотрудника между календарём и корпоративной системой: один экран часов и выгрузка для бухгалтерии.',
+    strategy: { summary: 'Идти от личной боли сотрудника, а не от продажи клиникам: пользователь приносит отчёт в бухгалтерию сам.', differentiators: ['Учёт ночных смен и отдыха', 'Выгрузка отчёта одним действием'], channels: ['Профильные сообщества медсестёр', 'Видео и комментарии про график'], risks: ['Доверие к данным о здоровье и графике', 'Конкуренты могут добавить личный режим'] },
+    next_steps: [
+      { title: 'Проверить боль в сообществах', details: 'Опубликовать короткий опрос в профильных сообществах и собрать 20 ответов про учёт переработок.', success_metric: 'Не менее 10 человек подтвердили, что считают часы вручную', based_on: 'Слабость таблиц: ломаются формулы', evidence_idx: [3, 7], hypothesis: false },
+      { title: 'Собрать прототип отчёта', details: 'Сделать один экран: часы за месяц и кнопка выгрузки. Показать пяти людям из целевого сегмента.', success_metric: 'Трое из пяти готовы пользоваться на следующей неделе', based_on: 'Нерешённая боль: переработки нечем доказать', evidence_idx: [1], hypothesis: false },
+      { title: 'Проверить готовность платить', details: 'Предложить предзаказ по цене ниже тарифа для отделения и посмотреть конверсию.', success_metric: 'Хотя бы 3 предзаказа', based_on: 'Цена не подтверждена следами для личного сегмента', evidence_idx: [], hypothesis: true }
+    ],
+    pricing: { advice: 'В найденных источниках недостаточно цен конкурентов, чтобы назвать ориентир. Проверьте тарифы конкурентов вручную перед тем, как назначать цену.', price_points: [{ competitor: 'Планировщики для клиник', price_quote: 'от 4 900 руб/мес за 20 сотрудников', evidence_idx: [6] }], advice_from_sources: false }
+  };
+
+  function ul(arr) { arr = (arr || []).filter(Boolean); return arr.length ? '<ul class="deep-list">' + arr.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }
+
+  function deepCard(run, sn) {
+    var rep = run.report || {}, d = rep.deep, q = state.deepQuota, all = allTraces(run);
+    if (!(d && d.ok)) {
+      var intro = '<p class="dim" style="margin-bottom:11px">Анализ конкурентов (сильные и слабые стороны), стратегия, три следующих шага и ориентир по цене. Строится по базовому отчёту и новым данным о конкурентах, каждый вывод со ссылкой на источник.</p>';
+      var act;
+      if (state.demo) act = '<button type="button" class="btn" id="deepBtn">Показать пример разбора</button>';
+      else if (!(rep.competitors || []).length) act = '<div class="notice">В базовом отчёте нет конкурентов с доказательствами, разбору не на чем строиться.</div>';
+      else if (!q || !q.available) act = '<div class="notice">Разбор идеи пока недоступен.</div>';
+      else if (q.limit <= 0) act = '<div class="notice">Разбор идеи не включён в вашем пакете. Обратитесь за подключением.</div>';
+      else if (q.remaining <= 0) act = '<div class="notice">Лимит разборов исчерпан: ' + esc(q.used) + ' из ' + esc(q.limit) + '.</div>';
+      else if (q.day && q.day.remaining <= 0) act = '<div class="notice">Лимит разборов на сегодня исчерпан (' + esc(q.day.limit) + ' в сутки). Он обновится завтра в 00:00 по Москве. В пакете осталось ' + esc(q.remaining) + ' из ' + esc(q.limit) + '.</div>';
+      else act = '<button type="button" class="btn primary" id="deepBtn">Построить разбор идеи</button> <span class="dim" style="font-size:13.5px">списывается 1 разбор, осталось ' + esc(q.remaining) + ' из ' + esc(q.limit) + (q.day ? ' (сегодня ещё ' + esc(q.day.remaining) + ')' : '') + '. Не спишется, если данных не хватит.</span> <span id="deepSt" class="dim" style="font-size:13.5px"></span>';
+      return '<section class="card"><h3>Разбор идеи</h3>' + intro + act + '</section>';
+    }
+    var comp = (d.competitor_analysis || []).map(function (c) {
+      return '<div class="mini"><b>' + esc(c.name) + '</b>' +
+        (c.strengths && c.strengths.length ? '<div class="deep-h">Сильные стороны</div>' + ul(c.strengths) : '') +
+        (c.weaknesses && c.weaknesses.length ? '<div class="deep-h">Слабые стороны</div>' + ul(c.weaknesses) : '') +
+        '<div>' + evChips(c.evidence_idx, all) + '</div></div>';
+    }).join('');
+    var st = d.strategy || {};
+    var steps = (d.next_steps || []).map(function (x, i) {
+      return '<div class="mini deep-step"><div class="n">' + (i + 1) + '</div><div class="body"><b>' + esc(x.title) + '</b>' +
+        (x.hypothesis ? '<span class="badge-h">гипотеза</span>' : '') +
+        '<div>' + esc(x.details) + '</div>' +
+        (x.success_metric ? '<div class="dim" style="margin-top:6px">Как проверить: ' + esc(x.success_metric) + '</div>' : '') +
+        (x.based_on ? '<div class="dim">Основание: ' + esc(x.based_on) + '</div>' : '') +
+        (x.evidence_idx && x.evidence_idx.length ? '<div>' + evChips(x.evidence_idx, all) + '</div>' : '') + '</div></div>';
+    }).join('');
+    var pr = d.pricing || {};
+    var pts = (pr.price_points || []).map(function (p) {
+      return '<li>' + esc(p.competitor) + ': «' + esc(p.price_quote) + '» ' + evChips(p.evidence_idx, all) + '</li>';
+    }).join('');
+    return '<section class="card"><h3>Разбор идеи</h3>' +
+      '<div class="notice" style="margin-bottom:12px">Рекомендации сформулированы моделью по найденным следам. Шаги без ссылок помечены как гипотезы и требуют проверки.</div>' +
+      (comp ? '<div class="deep-h">Конкуренты</div><div class="grid2">' + comp + '</div>' : '') +
+      (d.positioning ? '<div class="deep-h">Как отстроиться</div><p>' + esc(d.positioning) + '</p>' : '') +
+      (st.summary ? '<div class="deep-h">Стратегия</div><p>' + esc(st.summary) + '</p>' +
+        (st.differentiators && st.differentiators.length ? '<div class="deep-h">Чем отличаться</div>' + ul(st.differentiators) : '') +
+        (st.channels && st.channels.length ? '<div class="deep-h">Каналы</div>' + ul(st.channels) : '') +
+        (st.risks && st.risks.length ? '<div class="deep-h">Риски</div>' + ul(st.risks) : '') : '') +
+      '<div class="deep-h">Три следующих шага</div><div class="deep-steps">' + steps + '</div>' +
+      '<div class="deep-h">Ориентир по цене</div>' + (pts ? '<ul class="deep-list">' + pts + '</ul>' : '') + '<p>' + esc(pr.advice || '') + '</p>' +
+      '</section>';
+  }
+
+  async function deepDive() {
+    if (state.demo) { state.current.report.deep = DEMO_DEEP; renderReport(state.current); toast('Демо-разбор добавлен. Данные вымышлены.', 'info'); return; }
+    var btn = $('deepBtn'), st = $('deepSt'), id = state.current.id;
+    btn.disabled = true; setStatus('Собираю данные о конкурентах…', false, true);
+    var c = await api('deep', { method: 'POST', body: { run_id: id, step: 'collect' } });
+    if (c.status === 401) { location.replace('index.html'); return; }
+    if (!(c.status === 200 && c.data && c.data.ok)) {
+      setStatus(''); btn.disabled = false;
+      var m = c.status === 200 && c.data && c.data.message ? c.data.message : errText(c, 'Разбор не списан.');
+      if (st) st.textContent = m; toast(m, 'warn'); return;
+    }
+    setStatus('Строю стратегию и шаги. Это до 10 секунд…', false, true);
+    var a = await api('deep', { method: 'POST', body: { run_id: id, step: 'analyze' } });
+    if (a.status === 200 && a.data && a.data.ok && a.data.run) {
+      setStatus(''); setDeepQuota(a.data.deep); renderReport(a.data.run); toast('Разбор готов. Списан 1 разбор.'); return;
+    }
+    setStatus(''); btn.disabled = false;
+    var m2 = a.status === 200 && a.data && a.data.message ? a.data.message : errText(a, 'Разбор не списан.');
+    if (st) st.textContent = m2; toast(m2, 'warn');
+  }
 
   // ---------- enrich ----------
   async function enrich() {
@@ -431,7 +542,7 @@
       b.addEventListener('click', async function () {
         setStatus('Открываю сохранённый отчёт…', false, true);
         var h = await api('history', { query: '&id=' + encodeURIComponent(b.dataset.id) });
-        if (h.status === 200 && h.data && h.data.run) { setStatus(''); state.demo = false; setQuota(h.data.quota); renderReport(h.data.run); }
+        if (h.status === 200 && h.data && h.data.run) { setStatus(''); state.demo = false; setQuota(h.data.quota); setDeepQuota(h.data.deep); renderReport(h.data.run); }
         else if (h.status === 401) location.replace('index.html');
         else setStatus(errText(h, 'Повторите позже.'), true);
       });
@@ -465,7 +576,7 @@
       location.replace('index.html'); return;
     }
     if (r.status !== 200 || !r.data) { $('hist').innerHTML = '<li class="empty">' + esc(errText(r, '')) + '</li>'; return; }
-    setQuota(r.data.quota);
+    setQuota(r.data.quota); setDeepQuota(r.data.deep);
     state.items = r.data.items || [];
     renderHistory();
   }
@@ -475,7 +586,7 @@
     var v = function (id) { return $(id).value.trim(); };
     return {
       product_name: v('f_name'), description: v('f_desc'), category: v('f_cat'),
-      target_geo: $('f_geo').value, price_model: v('f_price'),
+      target_geo: $('f_geo').value, target_city: $('f_geo').value === 'RU' ? $('f_city').value : '', price_model: v('f_price'),
       pains: [v('f_p1'), v('f_p2'), v('f_p3')].filter(Boolean)
     };
   }
@@ -485,10 +596,10 @@
     var brief = readBrief();
     if (!brief.product_name || !brief.description) { setStatus('Заполните название и описание продукта.', true); return; }
     if (!brief.pains.length) { setStatus('Добавьте хотя бы одну боль аудитории: по ней строится поиск.', true); return; }
-    if ($('runBtn').dataset.empty) { setStatus('Пакет анализов исчерпан. Обратитесь за продлением.', true); return; }
+    if ($('runBtn').dataset.empty) { setStatus($('runBtn').dataset.empty === 'day' ? 'Лимит анализов на сегодня исчерпан. Он обновится завтра в 00:00 по Москве.' : 'Пакет анализов исчерпан. Обратитесь за продлением.', true); return; }
 
     state.busy = true; state.demo = false;
-    $('runBtn').disabled = true; $('exportBtn').disabled = true; $('copyBtn').disabled = true;
+    $('runBtn').disabled = true; $('exportBtn').disabled = true; $('copyBtn').disabled = true; $('pdfBtn').disabled = true;
     renderSkeleton();
     try {
       setStatus('Составляю план поиска…', false, true);
@@ -527,6 +638,18 @@
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
     toast('Отчёт выгружен в JSON.');
+  }
+  function exportPdf() {
+    if (!state.current) return;
+    if (!window.IntelReport) { toast('Модуль PDF не загрузился. Обновите страницу.', 'bad'); return; }
+    var w = window.open('', '_blank');
+    if (!w) { toast('Браузер заблокировал окно. Разрешите всплывающие окна для этой страницы и повторите.', 'warn'); return; }
+    w.document.open();
+    w.document.write(window.IntelReport.build(state.current, { geo: geoLabel(state.current.brief), demo: state.demo }));
+    w.document.close();
+    w.focus();
+    setTimeout(function () { try { w.print(); } catch (e) {} }, 500);
+    toast('В окне печати выберите «Сохранить как PDF». Ссылки в файле останутся кликабельными.', 'info');
   }
   async function copySummary() {
     if (!state.current) return;
@@ -584,6 +707,9 @@
     rerender(); toast('Настройки вида сброшены.', 'info');
   });
   $('exportBtn').addEventListener('click', exportJson);
+  $('pdfBtn').addEventListener('click', exportPdf);
+  function syncCity() { $('cityRow').hidden = $('f_geo').value !== 'RU'; }
+  $('f_geo').addEventListener('change', syncCity); syncCity();
   $('copyBtn').addEventListener('click', copySummary);
 
   var label = store.get('intelLabel'); if (label) $('who').textContent = label;

@@ -1,7 +1,11 @@
 // api/intel.js — Market Intel: потенциал мини-продукта по следам в интернете.
-// Действия: login | logout | plan | run | enrich | history.
-// Источники: Яндекс Search API (если заданы ключ+каталог) → Reddit RSS → HN Algolia.
+// Действия: login | logout | plan | run | enrich | deep | history.
+// Источники: Яндекс Search API (ключ+каталог; в т.ч. поиск по ВК, Пикабу, Хабру, vc.ru, Telegram и отзовикам),
+//   YouTube Data API (комментарии под видео; YOUTUBE_API_KEY), ВК API (посты и комментарии; VK_SERVICE_TOKEN),
+//   Reddit RSS, HN Algolia. Источник без ключа в запуск не включается.
 // Нет доказательства — нет утверждения. Пакет списывается только при успешном отчёте.
+// deep («Разбор идеи») — отдельный платный шаг: лимит intel_accesses.deep_limit (tools/intel_deep_dive.sql).
+// Дневной лимит на один код (сутки по Москве): INTEL_DAILY_RUNS (анализы, по умолчанию 3) и INTEL_DAILY_DEEP (разборы, по умолчанию 1); 0 — без дневного лимита.
 import crypto from 'crypto';
 import https from 'https';
 import fs from 'fs';
@@ -16,6 +20,32 @@ const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 const BUDGET_MS = 8000;
 const MIN_SNIPPETS = 4, MIN_CITED = 4, MIN_MEASURED = 3;
 const SIGNAL_KEYS = ['demand', 'unresolved_pain', 'willingness_to_pay', 'competition', 'audience_reach'];
+const MAX_TRACES = 24;
+
+// Рынки. «Европа» = ЕС и Великобритания. Город влияет только на ранжирование Яндекса (lr) и на подсказку модели.
+const GEOS = ['RU', 'EU', 'US'];
+const GEO_LABEL = { RU: 'Россия', EU: 'Европа (ЕС и Великобритания)', US: 'США' };
+const CITIES = {
+  moscow: { name: 'Москва', lr: 213 }, spb: { name: 'Санкт-Петербург', lr: 2 }, novosibirsk: { name: 'Новосибирск', lr: 65 },
+  ekaterinburg: { name: 'Екатеринбург', lr: 54 }, kazan: { name: 'Казань', lr: 43 }, nizhny: { name: 'Нижний Новгород', lr: 47 },
+  samara: { name: 'Самара', lr: 51 }, krasnodar: { name: 'Краснодар', lr: 35 }, rostov: { name: 'Ростов-на-Дону', lr: 39 },
+  ufa: { name: 'Уфа', lr: 172 }, chelyabinsk: { name: 'Челябинск', lr: 56 }, perm: { name: 'Пермь', lr: 50 },
+  voronezh: { name: 'Воронеж', lr: 193 }, krasnoyarsk: { name: 'Красноярск', lr: 62 }, omsk: { name: 'Омск', lr: 66 },
+  volgograd: { name: 'Волгоград', lr: 38 }
+};
+const geoLabel = b => b.target_geo === 'RU' && CITIES[b.target_city] ? `Россия, ${CITIES[b.target_city].name}` : (GEO_LABEL[b.target_geo] || GEO_LABEL.RU);
+
+// Площадки, которые ищем через Яндекс (у большинства нет открытого API): форумы, соцсети, отзовики.
+const RU_FORUMS = '(site:vk.com | site:pikabu.ru | site:vc.ru | site:habr.com | site:t.me)';
+const RU_REVIEWS = '(site:otzovik.com | site:irecommend.ru)';
+const HOSTS = [['vk.com', 'vk'], ['pikabu.ru', 'pikabu'], ['vc.ru', 'vc.ru'], ['habr.com', 'habr'], ['t.me', 'telegram'], ['otzovik.com', 'otzovik'], ['irecommend.ru', 'irecommend']];
+function hostSource(link) {
+  try {
+    const h = new URL(link).hostname.replace(/^www\./, '');
+    const hit = HOSTS.find(([d]) => h === d || h.endsWith('.' + d));
+    return hit ? hit[1] : 'yandex';
+  } catch (_) { return 'yandex'; }
+}
 
 // ---------- Supabase ----------
 function sb() {
@@ -94,10 +124,10 @@ function parseRss(xml, source, limit = 6) {
 
 // ---------- источники ----------
 // Яндекс Search API v2: ответ — JSON { rawData: base64(XML) }, внутри — group/doc, подсветка <hlword>.
-async function yandexSearch(q, geo) {
+async function yandexSearch(q, geo, lr) {
   const key = process.env.YANDEX_SEARCH_API_KEY, folder = process.env.YANDEX_FOLDER_ID;
   if (!key || !folder) return { status: 'no_key', items: [] };
-  const ru = geo !== 'EN';
+  const ru = geo === 'RU';
   const body = JSON.stringify({
     query: { searchType: ru ? 'SEARCH_TYPE_RU' : 'SEARCH_TYPE_COM', queryText: String(q).slice(0, 400) },
     folderId: folder,
@@ -105,7 +135,7 @@ async function yandexSearch(q, geo) {
     groupSpec: { groupMode: 'GROUP_MODE_FLAT', groupsOnPage: '8', docsInGroup: '1' },
     maxPassages: '3',
     l10n: ru ? 'LOCALIZATION_RU' : 'LOCALIZATION_EN',
-    ...(ru ? { region: '225' } : {})
+    ...(ru ? { region: String(lr || 225) } : {})
   });
   try {
     const r = await sreq('POST', 'https://searchapi.api.cloud.yandex.net/v2/web/search', { Authorization: `Api-Key ${key}`, 'Content-Type': 'application/json' }, body, 2500);
@@ -123,7 +153,7 @@ async function yandexSearch(q, geo) {
         title: title.slice(0, 200),
         snippet: (passages.join(' ') || title).slice(0, 350),
         link: pick(d, /<url>([\s\S]*?)<\/url>/),
-        source: 'yandex'
+        source: hostSource(pick(d, /<url>([\s\S]*?)<\/url>/))
       };
     }).filter(x => x.title && /^https?:\/\//i.test(x.link));
     return { status: 200, items: items.slice(0, 8) };
@@ -152,6 +182,72 @@ async function hnSearch(q) {
   } catch (e) { return { status: String(e.message || 'error'), items: [] }; }
 }
 
+// YouTube: ищем видео по теме и берём комментарии под ними (сами видео не разбираем).
+// Квота: search.list ограничен 100 вызовами в сутки на проект, поэтому ставим свой суточный счётчик.
+async function youtubeComments(q, geo) {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key) return { status: 'no_key', items: [] };
+  const cap = Number(process.env.YOUTUBE_DAILY_SEARCHES) || 90;
+  if (!(await dailyCap('intel:yt', cap)).ok) return { status: 'daily_cap', items: [] };
+  const hdr = { 'x-goog-api-key': key, Accept: 'application/json' };
+  const lang = geo === 'RU' ? 'ru' : 'en';
+  try {
+    const r = await sreq('GET', `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=3&order=relevance&relevanceLanguage=${lang}&q=${encodeURIComponent(String(q).slice(0, 120))}`, hdr, null, 1500);
+    if (r.status !== 200) return { status: r.status, items: [] };
+    const videos = (JSON.parse(r.text).items || []).map(v => ({ id: v.id && v.id.videoId, title: cleanTxt(v.snippet && v.snippet.title) })).filter(v => v.id && /^[\w-]{6,20}$/.test(v.id));
+    const got = await Promise.allSettled(videos.map(v =>
+      sreq('GET', `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${v.id}&maxResults=10&order=relevance&textFormat=plainText`, hdr, null, 1500)
+        .then(c => ({ v, c }))));
+    const all = [];
+    for (const g of got) {
+      if (g.status !== 'fulfilled' || g.value.c.status !== 200) continue;   // комментарии отключены — это не ошибка источника
+      let items = [];
+      try { items = JSON.parse(g.value.c.text).items || []; } catch (_) { continue; }
+      for (const t of items) {
+        const sn = t.snippet && t.snippet.topLevelComment && t.snippet.topLevelComment.snippet;
+        const text = cleanTxt(sn && sn.textDisplay);
+        if (!t.id || text.length < 40) continue;
+        all.push({ likes: Number(sn.likeCount) || 0, item: { title: `Комментарий под видео «${g.value.v.title.slice(0, 90)}»`, snippet: text.slice(0, 350), link: `https://www.youtube.com/watch?v=${g.value.v.id}&lc=${encodeURIComponent(t.id)}`, source: 'youtube' } });
+      }
+    }
+    all.sort((a, b) => b.likes - a.likes);
+    return { status: 200, items: all.slice(0, 8).map(x => x.item) };
+  } catch (e) { return { status: String(e.message || 'error'), items: [] }; }
+}
+
+// ВКонтакте: поиск постов (newsfeed.search) и комментарии под самыми обсуждаемыми (wall.getComments).
+// Авторов не сохраняем: в следах только текст и ссылка. Ошибки VK приходят с HTTP 200 и error.error_code.
+async function vkCall(method, params, key) {
+  const body = new URLSearchParams({ ...params, v: '5.199', access_token: key }).toString();
+  const r = await sreq('POST', `https://api.vk.com/method/${method}`, { 'Content-Type': 'application/x-www-form-urlencoded' }, body, 1500);
+  if (r.status !== 200) return { status: r.status };
+  const j = JSON.parse(r.text);
+  return j.error ? { status: `vk_${j.error.error_code}` } : { status: 200, data: j.response };
+}
+async function vkSearch(q) {
+  const key = process.env.VK_SERVICE_TOKEN;
+  if (!key) return { status: 'no_key', items: [] };
+  try {
+    // start_time: без него VK отдаёт только недавние посты, берём полгода.
+    const since = String(Math.floor(Date.now() / 1000) - 180 * 86400);
+    const s1 = await vkCall('newsfeed.search', { q: String(q).slice(0, 150), count: '20', extended: '0', start_time: since }, key);
+    if (s1.status !== 200) return { status: s1.status, items: [] };
+    const posts = ((s1.data && s1.data.items) || []).filter(p => p && p.id && p.owner_id && cleanTxt(p.text).length >= 40);
+    const out = posts.slice(0, 5).map(p => ({ title: cleanTxt(p.text).slice(0, 90), snippet: cleanTxt(p.text).slice(0, 350), link: `https://vk.com/wall${p.owner_id}_${p.id}`, source: 'vk' }));
+    const hot = posts.filter(p => p.comments && p.comments.count > 0).sort((a, b) => b.comments.count - a.comments.count).slice(0, 3);
+    const got = await Promise.allSettled(hot.map(p => vkCall('wall.getComments', { owner_id: String(p.owner_id), post_id: String(p.id), count: '10', sort: 'desc', thread_items_count: '0' }, key).then(c => ({ p, c }))));
+    const comments = [];
+    for (const g of got) {
+      if (g.status !== 'fulfilled' || g.value.c.status !== 200) continue;
+      for (const c of (g.value.c.data && g.value.c.data.items) || []) {
+        const text = cleanTxt(c.text);
+        if (c.id && text.length >= 30) comments.push({ title: `Комментарий к посту ВК: «${cleanTxt(g.value.p.text).slice(0, 70)}»`, snippet: text.slice(0, 350), link: `https://vk.com/wall${g.value.p.owner_id}_${g.value.p.id}?reply=${c.id}`, source: 'vk' });
+      }
+    }
+    return { status: 200, items: out.concat(comments.slice(0, 6)) };
+  } catch (e) { return { status: String(e.message || 'error'), items: [] }; }
+}
+
 // ---------- план поиска ----------
 function validatePlan(p) {
   const strs = (a, n, max) => [...new Set((Array.isArray(a) ? a : []).map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim()).filter(x => x.length >= 3 && x.length <= max))].slice(0, n);
@@ -159,7 +255,8 @@ function validatePlan(p) {
     queries: strs(p && p.queries, 3, 100),
     ru_queries: strs(p && p.ru_queries, 2, 100),
     subreddits: [...new Set((Array.isArray(p && p.subreddits) ? p.subreddits : []).map(x => String(x == null ? '' : x).replace(/^r\//i, '').trim()).filter(x => SUBREDDIT.test(x)))].slice(0, 3),
-    hn_queries: strs(p && p.hn_queries, 2, 100)
+    hn_queries: strs(p && p.hn_queries, 2, 100),
+    video_queries: strs(p && p.video_queries, 1, 100)
   };
 }
 function fallbackPlan(brief) {
@@ -167,18 +264,30 @@ function fallbackPlan(brief) {
     queries: brief.pains.length ? brief.pains : [brief.product_name],
     ru_queries: brief.pains.length ? brief.pains : [brief.product_name],
     subreddits: [],
-    hn_queries: [brief.category || brief.product_name]
+    hn_queries: [brief.category || brief.product_name],
+    video_queries: [brief.target_geo === 'RU' ? brief.product_name : (brief.category || brief.product_name)]
   });
 }
 
-async function gatherSignals(plan, geo) {
+async function gatherSignals(plan, geo, lr) {
   const jobs = [];
   const yOn = !!(process.env.YANDEX_SEARCH_API_KEY && process.env.YANDEX_FOLDER_ID);
-  if (yOn) (plan.ru_queries.length ? plan.ru_queries : plan.queries).slice(0, 2).forEach(q => jobs.push(['yandex', () => yandexSearch(q, geo)]));
+  const ru = geo === 'RU';
+  const ruQ = (plan.ru_queries.length ? plan.ru_queries : plan.queries);
+  if (yOn) {
+    ruQ.slice(0, 2).forEach(q => jobs.push(['yandex', () => yandexSearch(q, geo, lr)]));
+    if (ru && ruQ[0]) {   // обсуждения и отзывы там, где люди пишут о болях (ВК, Пикабу, Хабр, vc.ru, Telegram, отзовики)
+      jobs.push(['yandex:forums', () => yandexSearch(`${ruQ[0]} ${RU_FORUMS}`, geo, lr)]);
+      jobs.push(['yandex:reviews', () => yandexSearch(`${ruQ[ruQ.length > 1 ? 1 : 0]} ${RU_REVIEWS}`, geo, lr)]);
+    }
+  }
   plan.queries.forEach(q => jobs.push(['reddit:all', () => redditRss(q)]));
   if (plan.queries[0]) plan.subreddits.forEach(s => jobs.push([`reddit:r/${s}`, () => redditRss(plan.queries[0], s)]));
-  plan.hn_queries.forEach(q => jobs.push(['hn', () => hnSearch(q)]));
-  const use = jobs.slice(0, 10);
+  if (!(ru && yOn)) plan.hn_queries.forEach(q => jobs.push(['hn', () => hnSearch(q)]));   // для русскоязычных ниш HN даёт шум
+  const vq = plan.video_queries[0] || (ru ? ruQ[0] : plan.queries[0]);
+  if (vq && process.env.YOUTUBE_API_KEY) jobs.push(['youtube', () => youtubeComments(vq, geo)]);
+  if (ru && ruQ[0] && process.env.VK_SERVICE_TOKEN) jobs.push(['vk', () => vkSearch(ruQ[0])]);
+  const use = jobs.slice(0, 14);
   const settled = await Promise.allSettled(use.map(([, fn]) => fn()));
   const stats = {}, lists = [];
   settled.forEach((s, i) => {
@@ -188,10 +297,10 @@ async function gatherSignals(plan, geo) {
     lists.push(v.items);
   });
   const out = [], seen = new Set();
-  for (let r = 0; out.length < 20 && lists.some(l => r < l.length); r++) {
+  for (let r = 0; out.length < MAX_TRACES && lists.some(l => r < l.length); r++) {
     for (const l of lists) {
       const it = l[r];
-      if (!it || out.length >= 20) continue;
+      if (!it || out.length >= MAX_TRACES) continue;
       const key = it.link || it.title;
       if (seen.has(key)) continue;
       seen.add(key); out.push({ ...it, idx: out.length });
@@ -204,7 +313,7 @@ async function gatherSignals(plan, geo) {
     const bad = st.items === 0 && st.codes.length > 0 && st.codes.every(c => c === 403 || c === 429);
     fam[f] = fam[f] === undefined ? bad : (fam[f] && bad);
   }
-  const names = { reddit: 'Reddit', hn: 'Hacker News', yandex: 'Яндекс' };
+  const names = { reddit: 'Reddit', hn: 'Hacker News', yandex: 'Яндекс', youtube: 'YouTube', vk: 'ВКонтакте' };
   const unavailable = Object.keys(fam).filter(f => fam[f]).map(f => names[f] || f);
   return { items: out, stats, unavailable };
 }
@@ -303,16 +412,48 @@ function citedUnique(rep) {
 }
 
 // ---------- квота ----------
+// Дневной лимит на код. Сутки считаются по Москве (UTC+3, переводов часов нет). 0 в переменной окружения — без лимита.
+function envLimit(name, dflt) {
+  const v = process.env[name];
+  if (v === undefined || String(v).trim() === '') return dflt;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : dflt;
+}
+const dayRunsLimit = () => envLimit('INTEL_DAILY_RUNS', 3);
+const dayDeepLimit = () => envLimit('INTEL_DAILY_DEEP', 1);
+function dayStartIso(now = Date.now()) {
+  const d = new Date(now + 3 * 3600e3);
+  d.setUTCHours(0, 0, 0, 0);
+  return new Date(d.getTime() - 3 * 3600e3).toISOString();
+}
+const dayInfo = (limit, used) => limit > 0 ? { limit, used, remaining: Math.max(0, limit - used) } : null;
+async function todayRuns(id) {
+  const { url, h } = sb();
+  try {
+    const r = await fetch(`${url}/rest/v1/intel_runs?access_id=eq.${id}&created_at=gte.${encodeURIComponent(dayStartIso())}&select=id`, { headers: h });
+    const j = await r.json();
+    return Array.isArray(j) ? j.length : 0;
+  } catch (_) { return 0; }
+}
+async function todayDeep(id) {
+  const { url, h } = sb();
+  try {
+    const r = await fetch(`${url}/rest/v1/intel_runs?access_id=eq.${id}&report->deep->>ok=eq.true&report->deep->>at=gte.${encodeURIComponent(dayStartIso())}&select=id`, { headers: h });
+    const j = await r.json();
+    return Array.isArray(j) ? j.length : 0;
+  } catch (_) { return 0; }
+}
 async function quota(id) {
   const { url, h } = sb();
-  const [a, u] = await Promise.all([
+  const [a, u, today] = await Promise.all([
     fetch(`${url}/rest/v1/intel_accesses?id=eq.${id}&select=package_limit`, { headers: h }),
-    fetch(`${url}/rest/v1/intel_runs?access_id=eq.${id}&select=id`, { headers: h })
+    fetch(`${url}/rest/v1/intel_runs?access_id=eq.${id}&select=id`, { headers: h }),
+    todayRuns(id)
   ]);
   const ar = await a.json(), ur = await u.json();
   if (!Array.isArray(ar) || !ar.length) return null;
   const limit = ar[0].package_limit, used = Array.isArray(ur) ? ur.length : 0;
-  return { limit, used, remaining: Math.max(0, limit - used) };
+  return { limit, used, remaining: Math.max(0, limit - used), day: dayInfo(dayRunsLimit(), today) };
 }
 
 // ---------- схемы Groq ----------
@@ -327,19 +468,20 @@ const SCHEMA = obj({
   base_segments: { type: 'array', items: obj({ name: STR, pain: STR, habitats: { type: 'array', items: STR }, offer_hypothesis: STR, evidence_idx: IDX }) },
   summary: STR
 });
-const PLAN_SCHEMA = obj({ queries: { type: 'array', items: STR }, ru_queries: { type: 'array', items: STR }, subreddits: { type: 'array', items: STR }, hn_queries: { type: 'array', items: STR } });
+const PLAN_SCHEMA = obj({ queries: { type: 'array', items: STR }, ru_queries: { type: 'array', items: STR }, subreddits: { type: 'array', items: STR }, hn_queries: { type: 'array', items: STR }, video_queries: { type: 'array', items: STR } });
 
-const SYS_ANALYZE = 'Ты — старший аналитик рынка. Оцени потенциал мини-продукта ТОЛЬКО по приведённым следам. Сигналы 0-100: demand (активность поиска решения), unresolved_pain (боль не закрыта текущими решениями), willingness_to_pay (платные аналоги/жалобы на цены), competition (ИНВЕРСИЯ: 100=конкуренты слабые, 0=рынок перегрет), audience_reach (концентрированные места обитания ЦА). Каждый сигнал, конкурент, тренд и сегмент ОБЯЗАН ссылаться хотя бы на один сниппет через evidence_idx; ссылайся только на сниппеты, которые действительно относятся к продукту и его аудитории. Если доказательств нет — для сигнала верни evidence_idx: [] и низкий score, для конкурентов, трендов и сегментов верни пустой массив. НЕ придумывай названия продуктов, каналов и сообществ. Все тексты (comment, summary, positioning, weakness, pain, offer_hypothesis, trend, opportunity) пиши ПО-РУССКИ. summary — 2-4 предложения.';
-const SYS_PLAN = 'Ты помогаешь искать в интернете следы спроса на мини-продукт. По брифу составь: queries — 2-3 поисковых запроса НА АНГЛИЙСКОМ (до 80 символов) так, как боль формулируют сами люди на Reddit; ru_queries — 2 запроса ПО-РУССКИ для Яндекса: первый — как аудитория описывает свою боль на форумах и отзовиках, второй — про аналоги, тренажёры и цены; subreddits — 2-3 реальных профильных сабреддита без «r/» (только латиница, цифры, подчёркивание); hn_queries — 1-2 коротких запроса для Hacker News про аналоги и рынок. Только JSON по схеме.';
+const SYS_ANALYZE = 'Ты — старший аналитик рынка. Оцени потенциал мини-продукта ТОЛЬКО по приведённым следам. Сигналы 0-100: demand (активность поиска решения), unresolved_pain (боль не закрыта текущими решениями), willingness_to_pay (платные аналоги/жалобы на цены), competition (ИНВЕРСИЯ: 100=конкуренты слабые, 0=рынок перегрет), audience_reach (концентрированные места обитания ЦА). Каждый сигнал, конкурент, тренд и сегмент ОБЯЗАН ссылаться хотя бы на один сниппет через evidence_idx; ссылайся только на сниппеты, которые действительно относятся к продукту и его аудитории. Если доказательств нет — для сигнала верни evidence_idx: [] и низкий score, для конкурентов, трендов и сегментов верни пустой массив. НЕ придумывай названия продуктов, каналов и сообществ. Среди следов бывают комментарии под видео и постами (YouTube, ВКонтакте): это голос аудитории, но мнение отдельных людей, не статистика; не делай по одному комментарию выводов о масштабе. Учитывай рынок из поля ГЕО. Все тексты (comment, summary, positioning, weakness, pain, offer_hypothesis, trend, opportunity) пиши ПО-РУССКИ. summary — 2-4 предложения.';
+const SYS_PLAN = 'Ты помогаешь искать в интернете следы спроса на мини-продукт. По брифу составь: queries — 2-3 поисковых запроса НА АНГЛИЙСКОМ (до 80 символов) так, как боль формулируют сами люди на Reddit; ru_queries — 2 запроса ПО-РУССКИ для Яндекса: первый — как аудитория описывает свою боль на форумах и отзовиках, второй — про аналоги, тренажёры и цены; subreddits — 2-3 реальных профильных сабреддита без «r/» (только латиница, цифры, подчёркивание); hn_queries — 1-2 коротких запроса для Hacker News про аналоги и рынок; video_queries — 1 запрос для поиска видео на YouTube по теме продукта (так, как называют ролики; на языке целевого рынка: по-русски для России, по-английски для Европы и США). Если рынок Европа или США, учитывай местные реалии (сервисы, правила, валюту) и выбирай сабреддиты этого региона. Только JSON по схеме.';
 
-const briefText = b => `ПРОДУКТ: ${b.product_name}\nОПИСАНИЕ: ${b.description}\nКАТЕГОРИЯ: ${b.category || '—'}\nГЕО: ${b.target_geo}\nБОЛИ: ${b.pains.join(' | ') || '—'}`;
+const briefText = b => `ПРОДУКТ: ${b.product_name}\nОПИСАНИЕ: ${b.description}\nКАТЕГОРИЯ: ${b.category || '—'}\nГЕО: ${geoLabel(b)}\nБОЛИ: ${b.pains.join(' | ') || '—'}`;
 function readBrief(b) {
   b = b || {};
   const name = String(b.product_name || '').trim(), desc = String(b.description || '').trim();
   const pains = (Array.isArray(b.pains) ? b.pains : []).slice(0, 3).map(x => String(x).trim().slice(0, 200)).filter(Boolean);
   if (!name || !desc) return { error: 'product_name and description required' };
   if (name.length > 120 || desc.length > 2000) return { error: 'too long' };
-  return { brief: { product_name: name, description: desc, category: String(b.category || '').slice(0, 120), target_geo: b.target_geo === 'EN' ? 'EN' : 'RU', price_model: String(b.price_model || '').slice(0, 120), pains } };
+  const geo = GEOS.includes(b.target_geo) ? b.target_geo : (b.target_geo === 'EN' ? 'US' : 'RU');   // старые отчёты хранили EN
+  return { brief: { product_name: name, description: desc, category: String(b.category || '').slice(0, 120), target_geo: geo, target_city: geo === 'RU' && CITIES[b.target_city] ? b.target_city : '', price_model: String(b.price_model || '').slice(0, 120), pains } };
 }
 const noData = (res, stage, snippets, stats, extra = {}) => {
   const un = Array.isArray(extra.unavailable) ? extra.unavailable : [];
@@ -351,6 +493,68 @@ const noData = (res, stage, snippets, stats, extra = {}) => {
       : 'Не удалось собрать достаточно следов по этому описанию. Пакет не списан. Уточните боли словами аудитории или повторите позже.'
   });
 };
+
+// ---------- разбор идеи (deep): отдельный платный шаг ----------
+// Лимит — intel_accesses.deep_limit (по умолчанию 0). Списывается только разбор, прошедший проверки (report.deep.ok = true).
+// Если колонки ещё нет (миграция не применена), разбор просто недоступен, остальное работает.
+async function deepQuota(id) {
+  const { url, h } = sb();
+  try {
+    const [a, u, today] = await Promise.all([
+      fetch(`${url}/rest/v1/intel_accesses?id=eq.${id}&select=deep_limit`, { headers: h }),
+      fetch(`${url}/rest/v1/intel_runs?access_id=eq.${id}&report->deep->>ok=eq.true&select=id`, { headers: h }),
+      todayDeep(id)
+    ]);
+    const ar = await a.json(), ur = await u.json();
+    if (!Array.isArray(ar) || !ar.length || !Array.isArray(ur)) return { limit: 0, used: 0, remaining: 0, available: false, day: null };
+    const limit = Number(ar[0].deep_limit) || 0, used = ur.length;
+    return { limit, used, remaining: Math.max(0, limit - used), available: true, day: dayInfo(dayDeepLimit(), today) };
+  } catch (_) { return { limit: 0, used: 0, remaining: 0, available: false, day: null }; }
+}
+
+const normTxt = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const digitsOf = s => (String(s || '').match(/\d+/g) || []).filter(x => x.length > 1);
+
+const SYS_DEEP = 'Ты — стратег продукта. Тебе даны бриф, итоги базового анализа и пронумерованные следы (сначала базовые, затем свежие данные о конкурентах). Построй разбор идеи ТОЛЬКО по этим материалам. 1) competitor_analysis: для каждого конкурента из базового отчёта, о котором есть следы: strengths и weaknesses (коротко, по следам), evidence_idx. Не добавляй конкурентов, которых нет в базовом отчёте. 2) positioning: как отстроиться от конкурентов (2-3 предложения). 3) strategy: summary (3-4 предложения), differentiators, channels (типы каналов; названия площадок только если они есть в следах), risks. 4) next_steps — РОВНО 3 шага: title (действие), details (что именно сделать, 2-3 предложения), success_metric (дешёвая проверка: как понять, что шаг удался), based_on (какую слабость, сильную сторону конкурента или сигнал учитывает шаг), evidence_idx (подтверждающие следы; если шаг — гипотеза без следов, верни пустой массив). 5) pricing: price_points — только цены, которые ДОСЛОВНО встречаются в сниппетах (competitor, price_quote — дословная цитата с ценой, evidence_idx); advice — ориентир по цене подписки только если найдено минимум 2 цены, иначе пустая строка. Не придумывай цены, названия, цифры и сообщества. Всё пиши ПО-РУССКИ.';
+const DEEP_SCHEMA = obj({
+  competitor_analysis: { type: 'array', items: obj({ name: STR, strengths: { type: 'array', items: STR }, weaknesses: { type: 'array', items: STR }, evidence_idx: IDX }) },
+  positioning: STR,
+  strategy: obj({ summary: STR, differentiators: { type: 'array', items: STR }, channels: { type: 'array', items: STR }, risks: { type: 'array', items: STR } }),
+  next_steps: { type: 'array', items: obj({ title: STR, details: STR, success_metric: STR, based_on: STR, evidence_idx: IDX }) },
+  pricing: obj({ advice: STR, price_points: { type: 'array', items: obj({ competitor: STR, price_quote: STR, evidence_idx: IDX }) } })
+});
+const NO_PRICE_ADVICE = 'В найденных источниках недостаточно цен конкурентов, чтобы назвать ориентир. Проверьте тарифы конкурентов вручную перед тем, как назначать цену.';
+
+// Проверки: только известные конкуренты, только существующие следы, цены — дословные цитаты, числа в совете — из найденных цен.
+function sanitizeDeep(a, traces, baseCompetitors, priceModel) {
+  const n = traces.length, a0 = a || {};
+  const idx = arr => [...new Set((Array.isArray(arr) ? arr : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < n))];
+  const str = (v, m) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, m);
+  const strs = (v, k, m) => (Array.isArray(v) ? v : []).map(x => str(x, m)).filter(Boolean).slice(0, k);
+  const known = (baseCompetitors || []).map(c => normTxt(c.name)).filter(Boolean);
+  const isKnown = name => { const x = normTxt(name); return !!x && known.some(k => x.includes(k) || k.includes(x)); };
+
+  const competitor_analysis = (Array.isArray(a0.competitor_analysis) ? a0.competitor_analysis : [])
+    .map(c => ({ name: str(c.name, 100), strengths: strs(c.strengths, 4, 220), weaknesses: strs(c.weaknesses, 4, 220), evidence_idx: idx(c.evidence_idx) }))
+    .filter(c => isKnown(c.name) && c.evidence_idx.length && (c.strengths.length || c.weaknesses.length)).slice(0, 4);
+
+  const s0 = a0.strategy || {};
+  const strategy = { summary: str(s0.summary, 700), differentiators: strs(s0.differentiators, 4, 240), channels: strs(s0.channels, 4, 200), risks: strs(s0.risks, 4, 240) };
+
+  const next_steps = (Array.isArray(a0.next_steps) ? a0.next_steps : [])
+    .map(x => { const ev = idx(x.evidence_idx); return { title: str(x.title, 140), details: str(x.details, 500), success_metric: str(x.success_metric, 240), based_on: str(x.based_on, 240), evidence_idx: ev, hypothesis: ev.length === 0 }; })
+    .filter(x => x.title && x.details).slice(0, 3);
+
+  const p0 = a0.pricing || {};
+  const price_points = (Array.isArray(p0.price_points) ? p0.price_points : []).map(x => ({ competitor: str(x.competitor, 100), price_quote: str(x.price_quote, 160), evidence_idx: idx(x.evidence_idx) }))
+    .filter(x => x.price_quote && /\d/.test(x.price_quote) && x.evidence_idx.some(i => normTxt(traces[i].snippet + ' ' + traces[i].title).includes(normTxt(x.price_quote)))).slice(0, 6);
+  let advice = price_points.length >= 2 ? str(p0.advice, 500) : '';
+  if (advice) {
+    const allowed = new Set(digitsOf(price_points.map(x => x.price_quote).join(' ') + ' ' + (priceModel || '')));
+    if (!digitsOf(advice).every(d => allowed.has(d))) advice = '';   // число, которого нет в найденных ценах — выдумка
+  }
+  return { competitor_analysis, positioning: str(a0.positioning, 600), strategy, next_steps, pricing: { advice: advice || NO_PRICE_ADVICE, price_points, advice_from_sources: !!advice } };
+}
 
 // ---------- HANDLER ----------
 export default async function handler(req, res) {
@@ -379,7 +583,8 @@ export default async function handler(req, res) {
     const rows = await r.json();
     if (!Array.isArray(rows) || !rows.length) return res.status(401).json({ error: 'Неверный пароль' });
     res.setHeader('Set-Cookie', `intel_token=${makeToken(rows[0].id)}; HttpOnly; Secure; SameSite=Strict; Path=/api/intel; Max-Age=604800`);
-    return res.status(200).json({ ok: true, label: rows[0].label, quota: await quota(rows[0].id) });
+    const [q0, dq0] = await Promise.all([quota(rows[0].id), deepQuota(rows[0].id)]);
+    return res.status(200).json({ ok: true, label: rows[0].label, quota: q0, deep: dq0 });
   }
 
   if (action === 'logout' && req.method === 'POST') {
@@ -398,11 +603,13 @@ export default async function handler(req, res) {
       const r = await fetch(`${url}/rest/v1/intel_runs?id=eq.${rid}&access_id=eq.${id}&select=*`, { headers: h });
       const rows = await r.json();
       if (!Array.isArray(rows) || !rows.length) return res.status(404).json({ error: 'not found' });
-      return res.status(200).json({ run: rows[0], quota: await quota(id) });
+      const [q1, dq1] = await Promise.all([quota(id), deepQuota(id)]);
+      return res.status(200).json({ run: rows[0], quota: q1, deep: dq1 });
     }
     const r = await fetch(`${url}/rest/v1/intel_runs?access_id=eq.${id}&select=id,brief,score,verdict,created_at&order=created_at.desc&limit=20`, { headers: h });
     const items = ((await r.json()) || []).map(x => ({ id: x.id, product: (x.brief && x.brief.product_name) || '—', score: x.score, verdict: x.verdict, created_at: x.created_at }));
-    return res.status(200).json({ items, quota: await quota(id) });
+    const [q2, dq2] = await Promise.all([quota(id), deepQuota(id)]);
+    return res.status(200).json({ items, quota: q2, deep: dq2 });
   }
 
   // ===== PLAN =====
@@ -412,6 +619,10 @@ export default async function handler(req, res) {
     if (!(await rateLimit(req, 'intel:plan', { limit: 10, windowSec: 60 })).ok) return res.status(429).json({ error: 'too_many_requests' });
     const rb = readBrief(req.body && req.body.brief);
     if (rb.error) return res.status(400).json({ error: rb.error });
+    const qp = await quota(id);
+    if (!qp) return res.status(401).json({ error: 'access not found' });
+    if (qp.remaining <= 0) return res.status(429).json({ error: 'package_exhausted', quota: qp });
+    if (qp.day && qp.day.remaining <= 0) return res.status(429).json({ error: 'user_daily_limit', quota: qp });
     const dc = await dailyCap('intel:plan', cap());
     if (!dc.ok) return dc.unavailable ? res.status(503).json({ error: 'guard_unavailable' }) : res.status(429).json({ error: 'daily_cap', message: 'Дневной лимит анализов исчерпан. Попробуйте завтра.' });
     try {
@@ -429,6 +640,7 @@ export default async function handler(req, res) {
     const q = await quota(id);
     if (!q) return res.status(401).json({ error: 'access not found' });
     if (q.remaining <= 0) return res.status(429).json({ error: 'package_exhausted', quota: q });
+    if (q.day && q.day.remaining <= 0) return res.status(429).json({ error: 'user_daily_limit', quota: q });
     const rb = readBrief(req.body && req.body.brief);
     if (rb.error) return res.status(400).json({ error: rb.error });
     const brief = rb.brief;
@@ -437,7 +649,7 @@ export default async function handler(req, res) {
 
     let plan = validatePlan(req.body && req.body.plan);
     if (!plan.queries.length && !plan.ru_queries.length) plan = fallbackPlan(brief);
-    const { items: snippets, stats, unavailable } = await gatherSignals(plan, brief.target_geo);
+    const { items: snippets, stats, unavailable } = await gatherSignals(plan, brief.target_geo, brief.target_city ? CITIES[brief.target_city].lr : 225);
     if (snippets.length < MIN_SNIPPETS) return noData(res, 'collect', snippets, stats, { unavailable });
 
     const left = BUDGET_MS - (Date.now() - t0);
@@ -462,6 +674,8 @@ export default async function handler(req, res) {
     }
     const score = scoreOf(rep.signals), verdict = verdictOf(score, measured);
 
+    // повторная проверка дневного лимита: за время анализа мог завершиться параллельный запуск
+    if (q.day && (await todayRuns(id)) >= q.day.limit) return res.status(429).json({ error: 'user_daily_limit', quota: await quota(id) });
     const { url, h } = sb();
     const ins = await fetch(`${url}/rest/v1/rpc/intel_try_insert_run`, { method: 'POST', headers: h, body: JSON.stringify({ p_access_id: id, p_brief: brief, p_signals: snippets, p_report: rep, p_score: score, p_verdict: verdict }) });
     if (!ins.ok) { console.error('intel_try_insert_run failed:', ins.status); return res.status(503).json({ error: 'migration_missing' }); }
@@ -469,7 +683,7 @@ export default async function handler(req, res) {
     if (!runId) return res.status(429).json({ error: 'package_exhausted', quota: await quota(id) });
     // без повторного чтения из БД: экономим ~1 с на критическом пути
     const saved = { id: runId, access_id: id, brief, signals: snippets, report: rep, score, verdict, created_at: new Date().toISOString() };
-    return res.status(200).json({ ok: true, run: saved, quota: { limit: q.limit, used: q.used + 1, remaining: Math.max(0, q.remaining - 1) } });
+    return res.status(200).json({ ok: true, run: saved, quota: { limit: q.limit, used: q.used + 1, remaining: Math.max(0, q.remaining - 1), day: q.day ? dayInfo(q.day.limit, q.day.used + 1) : null } });
   }
 
   // ===== ENRICH =====
@@ -520,5 +734,96 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, run: { ...run, report } });
   }
 
+  // ===== DEEP: разбор идеи (collect → analyze) =====
+  if (action === 'deep' && req.method === 'POST') {
+    const id = verifyToken(req);
+    if (!id) return res.status(401).json({ error: 'unauthorized' });
+    const rid = String((req.body && req.body.run_id) || ''), step = String((req.body && req.body.step) || '');
+    if (!ID_RE.test(rid) || !['collect', 'analyze'].includes(step)) return res.status(400).json({ error: 'run_id and step required' });
+    if (!(await rateLimit(req, 'intel:deep', { limit: 6, windowSec: 60 })).ok) return res.status(429).json({ error: 'too_many_requests' });
+    const dq = await deepQuota(id);
+    if (!dq.available || dq.limit <= 0) return res.status(403).json({ error: 'deep_disabled', deep: dq });
+    const { url, h } = sb();
+    const r = await fetch(`${url}/rest/v1/intel_runs?id=eq.${encodeURIComponent(rid)}&access_id=eq.${id}&select=*`, { headers: h });
+    const rows = await r.json();
+    if (!Array.isArray(rows) || !rows.length) return res.status(404).json({ error: 'not found' });
+    const run = rows[0], report = run.report || {}, brief = run.brief || {}, base = Array.isArray(run.signals) ? run.signals : [];
+    if (report.deep && report.deep.ok) return res.status(200).json({ ok: true, already_done: true, run, deep: dq });
+    if (dq.remaining <= 0) return res.status(429).json({ error: 'deep_exhausted', deep: dq });
+    if (dq.day && dq.day.remaining <= 0) return res.status(429).json({ error: 'deep_daily_limit', deep: dq });
+    const comps = (report.competitors || []).filter(c => c && c.name).slice(0, 3);
+    if (!comps.length) return res.status(200).json({ ok: false, reason: 'no_competitors', message: 'В базовом отчёте нет конкурентов с доказательствами, разбору не на чем строиться. Разбор не списан.' });
+    const meta = report.deep_meta || { attempts: 0, last_at: 0 };
+    const patch = body => fetch(`${url}/rest/v1/intel_runs?id=eq.${encodeURIComponent(rid)}`, { method: 'PATCH', headers: h, body: JSON.stringify({ report: body }) });
+
+    if (step === 'collect') {
+      if (meta.attempts >= 4) return res.status(200).json({ ok: false, reason: 'attempts_exhausted', message: 'Попытки разбора для этого отчёта исчерпаны. Разбор не списан.' });
+      if (Date.now() - (meta.last_at || 0) < 15000) return res.status(429).json({ error: 'too_soon' });
+      const dc = await dailyCap('intel:deep', cap());
+      if (!dc.ok) return dc.unavailable ? res.status(503).json({ error: 'guard_unavailable' }) : res.status(429).json({ error: 'daily_cap' });
+      const ru = brief.target_geo === 'RU', geo = ['RU', 'EU', 'US'].includes(brief.target_geo) ? brief.target_geo : (brief.target_geo === 'EN' ? 'US' : 'RU');
+      const lr = brief.target_city && CITIES[brief.target_city] ? CITIES[brief.target_city].lr : 225;
+      const yOn = !!(process.env.YANDEX_SEARCH_API_KEY && process.env.YANDEX_FOLDER_ID);
+      const jobs = [];
+      for (const c of comps) {
+        const nm = String(c.name).slice(0, 60);
+        const qs = ru ? [`${nm} отзывы`, `${nm} цена тариф`] : [`${nm} reviews`, `${nm} pricing`];
+        qs.forEach((q, k) => jobs.push({ c: nm, kind: k ? 'pricing' : 'reviews', run: () => (yOn ? yandexSearch(q, geo, lr) : redditRss(q)) }));
+      }
+      const settled = await Promise.allSettled(jobs.map(j => j.run()));
+      const seen = new Set(base.map(x => x.link || x.title)), traces = [];
+      settled.forEach((sv, i) => {
+        const items = sv.status === 'fulfilled' ? sv.value.items : [];
+        for (const it of items.slice(0, 3)) {
+          const key = it.link || it.title;
+          if (seen.has(key) || traces.length >= 18) continue;
+          seen.add(key); traces.push({ ...it, idx: base.length + traces.length, competitor: jobs[i].c, kind: jobs[i].kind });
+        }
+      });
+      report.deep_meta = { attempts: (meta.attempts || 0) + 1, last_at: Date.now() };
+      if (traces.length < 4) {
+        await patch(report);
+        return res.status(200).json({ ok: false, reason: 'no_data', message: 'Не нашлось достаточно данных о конкурентах. Разбор не списан, можно повторить позже.' });
+      }
+      report.deep = { ok: false, traces, collected_at: new Date().toISOString() };
+      await patch(report);
+      return res.status(200).json({ ok: true, step: 'collected', traces: traces.length });
+    }
+
+    // step === 'analyze'
+    const traces = report.deep && Array.isArray(report.deep.traces) ? report.deep.traces : [];
+    if (traces.length < 4) return res.status(409).json({ error: 'collect_first' });
+    const dc2 = await dailyCap('intel:deep-llm', cap());
+    if (!dc2.ok) return dc2.unavailable ? res.status(503).json({ error: 'guard_unavailable' }) : res.status(429).json({ error: 'daily_cap' });
+    const all = base.concat(traces);
+    const baseSig = SIGNAL_KEYS.map(k => { const g = (report.signals || {})[k] || {}; return `${k}: ${g.measured ? g.score : 'нет данных'}`; }).join(', ');
+    const left = 7000 - (Date.now() - t0);
+    if (left < 3000) return res.status(200).json({ ok: false, reason: 'too_slow', message: 'Сервер не успел. Разбор не списан, повторите.' });
+    let analysis;
+    try {
+      analysis = await groq([
+        { role: 'system', content: SYS_DEEP },
+        { role: 'user', content: `${briefText({ product_name: brief.product_name || '', description: brief.description || '', category: brief.category, target_geo: brief.target_geo, target_city: brief.target_city, pains: brief.pains || [] })}\nМОДЕЛЬ ЦЕНЫ ВЛАДЕЛЬЦА: ${brief.price_model || '—'}\n\nИТОГ БАЗОВОГО АНАЛИЗА: ${report.summary || ''}\nСИГНАЛЫ: ${baseSig}\nКОНКУРЕНТЫ БАЗОВОГО ОТЧЁТА: ${JSON.stringify((report.competitors || []).map(c => ({ name: c.name, type: c.type, positioning: c.positioning, weakness: c.weakness })))}\n\nСЛЕДЫ (индекс = номер):\n${all.map(s => `[${s.idx}] (${s.source}${s.competitor ? ', о конкуренте ' + s.competitor : ''}) ${s.title}\n    ${s.snippet}`).join('\n\n')}\n\nВерни JSON по схеме.` }
+      ], DEEP_SCHEMA, 'intel_deep', 2800, Math.min(6500, left - 600));
+    } catch (e) {
+      console.error('deep groq failed:', e.message);
+      return res.status(502).json({ error: 'analyze_failed', detail: String(e.message) });
+    }
+    const deep = sanitizeDeep(analysis, all, report.competitors, brief.price_model);
+    if (!deep.competitor_analysis.length || deep.next_steps.length < 3 || !deep.strategy.summary) {
+      return res.status(200).json({ ok: false, reason: 'no_data', message: 'Модель не смогла построить разбор, который подтверждается найденными следами. Разбор не списан, можно повторить позже.' });
+    }
+    const dq2 = await deepQuota(id);   // повторная проверка: за время работы мог быть параллельный запуск
+    if (dq2.remaining <= 0) return res.status(429).json({ error: 'deep_exhausted', deep: dq2 });
+    if (dq2.day && dq2.day.remaining <= 0) return res.status(429).json({ error: 'deep_daily_limit', deep: dq2 });
+    report.deep = { ok: true, at: new Date().toISOString(), traces, ...deep };
+    const pr = await patch(report);
+    if (!pr.ok) { console.error('deep save failed:', pr.status); return res.status(503).json({ error: 'migration_missing' }); }
+    return res.status(200).json({ ok: true, run: { ...run, report }, deep: { ...dq2, used: dq2.used + 1, remaining: Math.max(0, dq2.remaining - 1), day: dq2.day ? dayInfo(dq2.day.limit, dq2.day.used + 1) : null } });
+  }
+
   return res.status(404).json({ error: 'unknown action' });
 }
+
+// для автотестов чистых функций
+export const _t = { dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };

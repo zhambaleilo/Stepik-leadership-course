@@ -285,3 +285,13 @@ footer.foot{max-width:1420px;margin:0 auto;padding:20px;color:var(--muted);font-
   .mi-row span:nth-child(2)::before{content:'Обычный ИИ-ответ: ';font-weight:600}
   .mi-row span:nth-child(3)::before{content:'Market Intel: ';font-weight:600}
 }
+
+/* ---------- разбор идеи ---------- */
+.deep-steps{display:grid;gap:var(--gap);margin-top:10px}
+.deep-step{display:flex;gap:12px;align-items:flex-start}
+.deep-step .n{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--line-2);display:grid;place-items:center;font-family:var(--ff-mono);font-size:13px}
+.deep-step .body{flex:1;min-width:0}
+.badge-h{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--amber);color:var(--amber);margin-left:8px;vertical-align:middle}
+.deep-list{margin:6px 0 0;padding-left:18px}
+.deep-list li{margin:3px 0}
+.deep-h{margin:16px 0 4px;font-size:13px;color:var(--muted);text-transform:none}
