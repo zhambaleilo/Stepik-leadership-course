@@ -295,3 +295,5 @@ footer.foot{max-width:1420px;margin:0 auto;padding:20px;color:var(--muted);font-
 .deep-list{margin:6px 0 0;padding-left:18px}
 .deep-list li{margin:3px 0}
 .deep-h{margin:16px 0 4px;font-size:13px;color:var(--muted);text-transform:none}
+
+.traces li.off{opacity:.5}
