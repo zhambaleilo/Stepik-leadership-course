@@ -95,16 +95,15 @@
   // ================= ВХОД =================
   if (document.body.dataset.page === 'login') {
     var note = $('originNote');
-    if (location.protocol === 'file:') note.textContent = 'Откройте страницу через сервер — локальный файл не сможет обратиться к API.';
-    else note.textContent = 'Кабинет работает на домене ' + API_HOST + ': там же хранится сессия.';
+    if (note && location.protocol === 'file:') note.textContent = 'Откройте страницу через сервер — локальный файл не сможет обратиться к API.';
 
     api('history').then(function (r) { if (r.status === 200) location.replace('app.html'); });
 
     $('togglePw').addEventListener('click', function () {
       var pw = $('pw'); var show = pw.type === 'password';
       pw.type = show ? 'text' : 'password';
-      this.textContent = show ? '🙈' : '👁';
-      this.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+      this.textContent = show ? 'Скрыть' : 'Показать';
+      this.setAttribute('aria-label', show ? 'Скрыть код' : 'Показать код');
       pw.focus();
     });
 
@@ -117,7 +116,7 @@
         store.set('intelLabel', r.data.label || '');
         location.replace('app.html'); return;
       }
-      err.textContent = r.status === 401 ? 'Неверный пароль.' : errText(r, 'Попробуйте ещё раз.');
+      err.textContent = r.status === 401 ? 'Неверный код доступа.' : errText(r, 'Попробуйте ещё раз.');
       go.disabled = false; go.textContent = 'Войти'; $('pw').select();
     });
     return;

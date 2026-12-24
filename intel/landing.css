@@ -1,0 +1,128 @@
+/* Market Intel: страница входа. Спокойная тёмная тема с переключателем на светлую, один акцентный цвет. */
+body.lp{
+  --lp-bg:#0b171b; --lp-surface:#10222a; --lp-line:rgba(180,215,220,.16); --lp-line-2:rgba(180,215,220,.28);
+  --lp-ink:#e8eeee; --lp-mute:#9db1b6; --lp-accent:#5cc4b4; --lp-accent-ink:#06201c; --lp-bar:#5cc4b4; --lp-track:rgba(180,215,220,.14);
+  background:var(--lp-bg); color:var(--lp-ink); font-family:var(--ff-body); font-size:16px; line-height:1.6; min-height:100vh;
+}
+html[data-theme="light"] body.lp{
+  --lp-bg:#f6f8f7; --lp-surface:#ffffff; --lp-line:rgba(15,50,56,.14); --lp-line-2:rgba(15,50,56,.28);
+  --lp-ink:#13262b; --lp-mute:#4c666c; --lp-accent:#0b6f64; --lp-accent-ink:#ffffff; --lp-bar:#0b6f64; --lp-track:rgba(15,50,56,.10);
+}
+.lp *{box-sizing:border-box}
+:where(.lp) a{color:inherit}
+:where(.lp) h1,:where(.lp) h2,:where(.lp) h3{font-family:var(--ff-display); font-weight:600; letter-spacing:-.01em; margin:0; color:var(--lp-ink)}
+:where(.lp) p{margin:0}
+.lp :focus-visible{outline:2px solid var(--lp-accent); outline-offset:2px}
+
+/* шапка */
+.lp-bar{position:sticky; top:0; z-index:20; background:var(--lp-bg); border-bottom:1px solid var(--lp-line)}
+.lp-bar-in{max-width:1180px; margin:0 auto; padding:12px clamp(16px,4vw,40px); display:flex; align-items:center; gap:24px}
+.lp-brand{text-decoration:none; font-family:var(--ff-display); font-weight:600; font-size:18px; display:flex; flex-direction:column; line-height:1.15}
+.lp-brand-sub{font-family:var(--ff-body); font-weight:400; font-size:12px; color:var(--lp-mute)}
+.lp-nav{display:flex; gap:22px; margin-left:auto}
+.lp-nav a{text-decoration:none; color:var(--lp-mute); font-size:15px; padding:6px 0}
+.lp-nav a:hover{color:var(--lp-ink)}
+.lp-bar-actions{display:flex; align-items:center; gap:14px}
+.lp-link{background:none; border:0; color:var(--lp-mute); font:inherit; font-size:14px; cursor:pointer; padding:6px 0; text-decoration:none}
+.lp-link:hover{color:var(--lp-ink); text-decoration:underline}
+
+/* кнопки */
+.lp-btn{display:inline-flex; align-items:center; justify-content:center; font:inherit; font-size:15px; font-weight:600; padding:11px 20px; border-radius:8px; border:1px solid transparent; cursor:pointer; text-decoration:none; line-height:1.2}
+.lp-btn-primary{background:var(--lp-accent); color:var(--lp-accent-ink)}
+.lp-btn-primary:hover{filter:brightness(1.07)}
+.lp-btn-ghost{background:transparent; color:var(--lp-ink); border-color:var(--lp-line-2)}
+.lp-btn-ghost:hover{border-color:var(--lp-ink)}
+.lp-btn-quiet{background:transparent; color:var(--lp-ink); border-color:var(--lp-line-2); padding:8px 16px}
+.lp-btn-quiet:hover{border-color:var(--lp-ink)}
+.lp-btn-block{width:100%; margin-top:6px}
+
+/* первый экран */
+.lp-hero{max-width:1180px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(16px,4vw,40px) clamp(32px,5vw,64px); display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.04fr); gap:clamp(28px,4vw,56px); align-items:start}
+.lp-hero-text h1{font-size:clamp(28px,3.4vw,42px); line-height:1.15; max-width:17em}
+.lp-lead{margin-top:18px; font-size:17px; color:var(--lp-mute); max-width:34em}
+.lp-cta{display:flex; flex-wrap:wrap; gap:12px; margin-top:26px}
+.lp-proof{list-style:none; margin:30px 0 0; padding:0; display:grid; gap:14px; max-width:36em}
+.lp-proof li{font-size:15px; color:var(--lp-mute); padding-left:16px; border-left:2px solid var(--lp-line-2)}
+.lp-proof b{color:var(--lp-ink); font-weight:600}
+
+/* образец отчёта */
+.lp-report{margin:0; background:var(--lp-surface); border:1px solid var(--lp-line); border-radius:12px; overflow:hidden}
+.lp-report-cap{padding:11px 20px; font-size:13px; color:var(--lp-mute); border-bottom:1px solid var(--lp-line)}
+.lp-report-body{padding:20px}
+.lp-report-head{display:flex; justify-content:space-between; gap:16px; align-items:flex-start}
+.lp-report-name{font-family:var(--ff-display); font-weight:600; font-size:20px}
+.lp-report-desc{font-size:14px; color:var(--lp-mute); margin-top:2px}
+.lp-verdict{margin-top:10px; font-size:14px; font-weight:600; color:var(--lp-accent)}
+.lp-score{display:flex; align-items:baseline; gap:2px; white-space:nowrap}
+.lp-score-n{font-family:var(--ff-display); font-weight:600; font-size:48px; line-height:1}
+.lp-score-of{font-size:15px; color:var(--lp-mute)}
+.lp-signals{list-style:none; margin:20px 0 0; padding:0; display:grid; gap:9px}
+.lp-signals li{display:grid; grid-template-columns:150px 1fr 28px; align-items:center; gap:12px; font-size:14px}
+.lp-sig-name{color:var(--lp-ink)}
+.lp-bar-track{height:6px; border-radius:3px; background:var(--lp-track); overflow:hidden; display:block}
+.lp-bar-track i{display:block; height:100%; background:var(--lp-bar); border-radius:3px}
+.lp-sig-val{text-align:right; color:var(--lp-mute); font-variant-numeric:tabular-nums}
+.lp-block{margin-top:20px; padding-top:16px; border-top:1px solid var(--lp-line)}
+.lp-block-h{font-size:13px; color:var(--lp-mute); margin-bottom:8px}
+.lp-comp{margin:0; display:grid; gap:7px}
+.lp-comp div{display:grid; grid-template-columns:140px 1fr; gap:12px; font-size:14px}
+.lp-comp dt{font-weight:600}
+.lp-comp dd{margin:0; color:var(--lp-mute)}
+.lp-step-t{font-size:15px; font-weight:600}
+.lp-step-c{font-size:14px; color:var(--lp-mute); margin-top:2px}
+.lp-traces{list-style:none; margin:0; padding:0; display:grid; gap:5px; font-size:14px}
+.lp-traces a{color:var(--lp-accent); text-underline-offset:3px}
+.lp-coverage{margin-top:16px; font-size:13px; color:var(--lp-mute)}
+
+/* разделы */
+.lp-sec,.lp-end{max-width:1180px; margin:0 auto; padding:clamp(36px,5vw,64px) clamp(16px,4vw,40px); border-top:1px solid var(--lp-line)}
+.lp-sec-head{max-width:40em; margin-bottom:28px}
+.lp-sec-head h2,.lp-end h2{font-size:clamp(22px,2.4vw,30px); line-height:1.2}
+.lp-sec-head p{margin-top:10px; color:var(--lp-mute)}
+.lp-two{display:grid; grid-template-columns:1fr 1fr; gap:clamp(24px,4vw,56px)}
+.lp-two h3{font-size:18px; margin-bottom:12px}
+.lp-two p{color:var(--lp-mute); font-size:15px}
+.lp-plain{margin:0; padding-left:18px; display:grid; gap:9px; color:var(--lp-mute); font-size:15px}
+.lp-plain li::marker{color:var(--lp-line-2)}
+
+/* сравнение */
+.lp-compare{border:1px solid var(--lp-line); border-radius:12px; overflow:hidden; background:var(--lp-surface)}
+.lp-row{display:grid; grid-template-columns:1.05fr 1.2fr 1.5fr; gap:20px; padding:14px 20px; border-top:1px solid var(--lp-line); font-size:15px}
+.lp-row:first-child{border-top:0}
+.lp-row-head{font-size:13px; color:var(--lp-mute); background:transparent}
+.lp-row span:first-child{font-weight:600}
+.lp-row span:nth-child(2){color:var(--lp-mute)}
+
+.lp-end p{margin-top:12px; color:var(--lp-mute); max-width:42em}
+.lp-foot{max-width:1180px; margin:0 auto; padding:24px clamp(16px,4vw,40px) 40px; border-top:1px solid var(--lp-line); display:flex; gap:20px; flex-wrap:wrap; color:var(--lp-mute); font-size:14px}
+.lp-foot a{text-decoration:none}
+.lp-foot a:hover{text-decoration:underline}
+
+/* окно входа */
+.lp-dlg{border:1px solid var(--lp-line-2); border-radius:12px; background:var(--lp-surface); color:var(--lp-ink); padding:26px; width:min(420px,calc(100vw - 32px))}
+.lp-dlg::backdrop{background:rgba(3,10,12,.66)}
+.lp-dlg h2{font-size:22px}
+.lp-dlg-sub{margin-top:6px; color:var(--lp-mute); font-size:14px; margin-bottom:18px}
+.lp-dlg-close{position:absolute; top:12px; right:16px; margin:0}
+.lp-lbl{display:block; font-size:14px; margin-bottom:6px}
+.lp-dlg .pw-wrap{display:flex; gap:8px}
+.lp-dlg .pw-wrap .field{flex:1; min-width:0}
+.lp-dlg .err{min-height:20px; margin:8px 0 2px; font-size:14px; color:#ff8a93}
+html[data-theme="light"] .lp-dlg .err{color:#b42332}
+
+@media (max-width:960px){
+  .lp-hero{grid-template-columns:1fr}
+  .lp-nav{display:none}
+  .lp-bar-actions{margin-left:auto}
+  .lp-two{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .lp-brand-sub{display:none}
+  .lp-signals li{grid-template-columns:118px 1fr 26px; gap:10px}
+  .lp-comp div{grid-template-columns:1fr; gap:0}
+  .lp-row{grid-template-columns:1fr; gap:4px; padding:14px 16px}
+  .lp-row-head{display:none}
+  .lp-row span[data-label]::before{content:attr(data-label)": "; color:var(--lp-mute); font-size:13px}
+  .lp-cta .lp-btn{flex:1 1 100%}
+}
+@media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} }
