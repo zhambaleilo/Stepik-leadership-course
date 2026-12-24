@@ -64,6 +64,8 @@
       out.push('<div class="sig"><div><b>' + esc(m[1]) + '</b></div><div>' +
         '<div class="bar"><i style="width:' + (ok ? Math.max(2, s.score || 0) : 0) + '%"></i></div>' +
         '<div>' + (ok ? '<b>' + esc(s.score) + '/100.</b> ' : '<b>Нет данных.</b> Сигнал исключён из итога. ') + esc(s.comment || '') + '</div>' +
+        (ok && s.weak ? '<div class="muted"><b>Оценка ограничена 50:</b> ' + esc(s.weak_reason || 'нет подтверждения') + '.</div>' : '') +
+        (ok && s.quotes && s.quotes.length ? '<div class="muted">' + s.quotes.map(function (q) { return '«' + esc(q.quote) + '» [' + (Number(q.idx) + 1) + ']'; }).join('<br>') + '</div>' : '') +
         (ok ? '<div class="muted">' + chips(s.evidence_idx, all) + '</div>' : '') + '</div></div>');
     });
 

@@ -17,7 +17,7 @@ const ALLOW = ['https://my-pro-skills.ru', 'http://localhost:8000'];
 const UA = 'MarketIntel/1.0 (research; my-pro-skills.ru)';
 const SUBREDDIT = /^[A-Za-z0-9_]{2,30}$/;
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
-const BUDGET_MS = 8000;
+const BUDGET_MS = 40000;   // vercel.json: maxDuration 60 с
 const MIN_SNIPPETS = 4, MIN_CITED = 4, MIN_MEASURED = 3;
 const SIGNAL_KEYS = ['demand', 'unresolved_pain', 'willingness_to_pay', 'competition', 'audience_reach'];
 const MAX_TRACES = 24;
@@ -153,7 +153,7 @@ async function yandexSearchOnce(q, geo, lr) {
   });
   try {
     await yandexSlot();
-    const r = await sreq('POST', 'https://searchapi.api.cloud.yandex.net/v2/web/search', { Authorization: `Api-Key ${key}`, 'Content-Type': 'application/json' }, body, 2500);
+    const r = await sreq('POST', 'https://searchapi.api.cloud.yandex.net/v2/web/search', { Authorization: `Api-Key ${key}`, 'Content-Type': 'application/json' }, body, 6000);
     if (r.status !== 200) return { status: r.status, items: [] };
     const xml = Buffer.from(JSON.parse(r.text).rawData || '', 'base64').toString('utf8');
     const err = xml.match(/<error[^>]*code="(\d+)"/);
@@ -207,11 +207,11 @@ async function youtubeComments(q, geo) {
   const hdr = { 'x-goog-api-key': key, Accept: 'application/json' };
   const lang = geo === 'RU' ? 'ru' : 'en';
   try {
-    const r = await sreq('GET', `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=3&order=relevance&relevanceLanguage=${lang}&q=${encodeURIComponent(String(q).slice(0, 120))}`, hdr, null, 1500);
+    const r = await sreq('GET', `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=4&order=relevance&relevanceLanguage=${lang}&q=${encodeURIComponent(String(q).slice(0, 120))}`, hdr, null, 5000);
     if (r.status !== 200) return { status: r.status, items: [] };
     const videos = (JSON.parse(r.text).items || []).map(v => ({ id: v.id && v.id.videoId, title: cleanTxt(v.snippet && v.snippet.title) })).filter(v => v.id && /^[\w-]{6,20}$/.test(v.id));
     const got = await Promise.allSettled(videos.map(v =>
-      sreq('GET', `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${v.id}&maxResults=10&order=relevance&textFormat=plainText`, hdr, null, 1500)
+      sreq('GET', `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${v.id}&maxResults=25&order=relevance&textFormat=plainText`, hdr, null, 5000)
         .then(c => ({ v, c }))));
     const all = [];
     for (const g of got) {
@@ -225,8 +225,9 @@ async function youtubeComments(q, geo) {
         all.push({ likes: Number(sn.likeCount) || 0, item: { title: `Комментарий под видео «${g.value.v.title.slice(0, 90)}»`, snippet: text.slice(0, 350), link: `https://www.youtube.com/watch?v=${g.value.v.id}&lc=${encodeURIComponent(t.id)}`, source: 'youtube' } });
       }
     }
-    all.sort((a, b) => b.likes - a.likes);
-    return { status: 200, items: all.slice(0, 8).map(x => x.item) };
+    const kept = all.filter(x => !isPraise(x.item.snippet)).map(x => ({ ...x, pain: painScore(x.item.snippet) }));
+    kept.sort((a, b) => (b.pain - a.pain) || (b.likes - a.likes));
+    return { status: 200, items: kept.slice(0, 8).map(x => ({ ...x.item, kind: 'comment' })) };
   } catch (e) { return { status: String(e.message || 'error'), items: [] }; }
 }
 
@@ -234,7 +235,7 @@ async function youtubeComments(q, geo) {
 // Авторов не сохраняем: в следах только текст и ссылка. Ошибки VK приходят с HTTP 200 и error.error_code.
 async function vkCall(method, params, key) {
   const body = new URLSearchParams({ ...params, v: '5.199', access_token: key }).toString();
-  const r = await sreq('POST', `https://api.vk.com/method/${method}`, { 'Content-Type': 'application/x-www-form-urlencoded' }, body, 1500);
+  const r = await sreq('POST', `https://api.vk.com/method/${method}`, { 'Content-Type': 'application/x-www-form-urlencoded' }, body, 5000);
   if (r.status !== 200) return { status: r.status };
   const j = JSON.parse(r.text);
   if (j.error) console.log('VK error', method, j.error.error_code, String(j.error.error_msg || '').slice(0, 200));
@@ -249,20 +250,48 @@ async function vkSearch(q) {
     const s1 = await vkCall('newsfeed.search', { q: String(q).slice(0, 150), count: '20', extended: '0', start_time: since }, key);
     if (s1.status !== 200) return { status: s1.status, items: [] };
     const posts = ((s1.data && s1.data.items) || []).filter(p => p && p.id && p.owner_id && cleanTxt(p.text).length >= 40);
-    const out = posts.slice(0, 5).map(p => ({ title: cleanTxt(p.text).slice(0, 90), snippet: cleanTxt(p.text).slice(0, 350), link: `https://vk.com/wall${p.owner_id}_${p.id}`, source: 'vk' }));
+    const out = posts.slice(0, 5).map(p => ({ title: cleanTxt(p.text).slice(0, 90), snippet: cleanTxt(p.text).slice(0, 350), link: `https://vk.com/wall${p.owner_id}_${p.id}`, source: 'vk', kind: 'post' }));
     const hot = posts.filter(p => p.comments && p.comments.count > 0).sort((a, b) => b.comments.count - a.comments.count).slice(0, 3);
-    const got = await Promise.allSettled(hot.map(p => vkCall('wall.getComments', { owner_id: String(p.owner_id), post_id: String(p.id), count: '10', sort: 'desc', thread_items_count: '0' }, key).then(c => ({ p, c }))));
+    const got = await Promise.allSettled(hot.map(p => vkCall('wall.getComments', { owner_id: String(p.owner_id), post_id: String(p.id), count: '25', sort: 'desc', thread_items_count: '0' }, key).then(c => ({ p, c }))));
     const comments = [];
     for (const g of got) {
       if (g.status !== 'fulfilled' || g.value.c.status !== 200) continue;
       for (const c of (g.value.c.data && g.value.c.data.items) || []) {
         const text = cleanTxt(c.text);
-        if (c.id && text.length >= 30) comments.push({ title: `Комментарий к посту ВК: «${cleanTxt(g.value.p.text).slice(0, 70)}»`, snippet: text.slice(0, 350), link: `https://vk.com/wall${g.value.p.owner_id}_${g.value.p.id}?reply=${c.id}`, source: 'vk' });
+        if (c.id && text.length >= 30) comments.push({ title: `Комментарий к посту ВК: «${cleanTxt(g.value.p.text).slice(0, 70)}»`, snippet: text.slice(0, 350), link: `https://vk.com/wall${g.value.p.owner_id}_${g.value.p.id}?reply=${c.id}`, source: 'vk', kind: 'comment' });
       }
     }
-    return { status: 200, items: out.concat(comments.slice(0, 6)) };
+    const best = comments.filter(c => !isPraise(c.snippet)).map(c => ({ c, pain: painScore(c.snippet) })).sort((a, b) => b.pain - a.pain).map(x => x.c);
+    return { status: 200, items: out.concat(best.slice(0, 6)) };
   } catch (e) { return { status: String(e.message || 'error'), items: [] }; }
 }
+
+// ---------- качество следов ----------
+const GENERIC_STEMS = new Set(['бизне', 'идеи', 'идея', 'проек', 'проду', 'рынок', 'рынка', 'клиен', 'услуг', 'товар', 'серви', 'компа', 'работ', 'люди', 'людей', 'польз', 'систе', 'онлай', 'деньг', 'нужно', 'можно', 'очень', 'после', 'когда', 'котор', 'этого', 'чтобы', 'такой', 'help', 'with', 'that', 'this', 'from', 'your']);
+const tokens = t => String(t == null ? '' : t).toLowerCase().replace(/ё/g, 'е').match(/[a-zа-я0-9]{4,}/g) || [];
+const stemOf = w => (w.length >= 5 ? w.slice(0, 5) : w);
+function topicStems(...texts) {
+  const out = new Set();
+  for (const t of texts) for (const w of tokens(t)) { const st = stemOf(w); if (!GENERIC_STEMS.has(st)) out.add(st); }
+  return out;
+}
+function topicOverlap(item, stems) {
+  const have = new Set(tokens(`${item.title} ${item.snippet}`).map(stemOf));
+  let n = 0;
+  for (const st of stems) if (have.has(st)) n++;
+  return n;
+}
+const PAIN_RE = /(не могу|не получается|не знаю|проблем|сложно|трудно|дорого|бесит|надоел|устал|боюсь|страшно|стыдно|долго|тяжело|как найти|где найти|посоветуйте|подскажите|помогите|не работает|развод|обман|сколько стоит|стоит ли|не хватает|нет времени|нет денег|\?|can't|cannot|struggl|expensive|annoying|hate|how do i|any alternative)/gi;
+const painScore = t => new Set((String(t || '').match(PAIN_RE) || []).map(x => x.toLowerCase())).size;
+const isPraise = t => { const x = String(t || '').trim(); return x.length < 140 && painScore(x) === 0 && /(спасибо|благодар|лайк|супер|класс|отлично|полезно|круто|молодец|огонь|thanks|great video|nice|good video)/i.test(x); };
+const normQ = t => String(t == null ? '' : t).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim();
+// цитата считается найденной, если её слова дословно (с точностью до регистра и знаков) входят в заголовок или сниппет следа
+function quoteIn(quote, sn) {
+  const q = normQ(String(quote || '').replace(/[…]|\.{3}/g, ' '));
+  if (q.length < 15 || !sn) return false;
+  return normQ(`${sn.title} ${sn.snippet}`).includes(q);
+}
+const WEAK_CAP = 50;   // сигнал без подтверждения цитатой или без живых обсуждений не может дать больше 50
 
 // ---------- план поиска ----------
 function validatePlan(p) {
@@ -272,7 +301,7 @@ function validatePlan(p) {
     ru_queries: strs(p && p.ru_queries, 2, 100),
     subreddits: [...new Set((Array.isArray(p && p.subreddits) ? p.subreddits : []).map(x => String(x == null ? '' : x).replace(/^r\//i, '').trim()).filter(x => SUBREDDIT.test(x)))].slice(0, 3),
     hn_queries: strs(p && p.hn_queries, 2, 100),
-    video_queries: strs(p && p.video_queries, 1, 100)
+    video_queries: strs(p && p.video_queries, 2, 100)
   };
 }
 function fallbackPlan(brief) {
@@ -285,7 +314,7 @@ function fallbackPlan(brief) {
   });
 }
 
-async function gatherSignals(plan, geo, lr) {
+async function gatherSignals(plan, geo, lr, brief) {
   const jobs = [];
   const yOn = !!(process.env.YANDEX_SEARCH_API_KEY && process.env.YANDEX_FOLDER_ID);
   const ru = geo === 'RU';
@@ -300,17 +329,24 @@ async function gatherSignals(plan, geo, lr) {
   if (!(ru && yOn)) plan.queries.forEach(q => jobs.push(['reddit:all', () => redditRss(q)]));
   if (!(ru && yOn) && plan.queries[0]) plan.subreddits.forEach(s => jobs.push([`reddit:r/${s}`, () => redditRss(plan.queries[0], s)]));
   if (!(ru && yOn)) plan.hn_queries.forEach(q => jobs.push(['hn', () => hnSearch(q)]));   // для русскоязычных ниш HN даёт шум
-  const vq = plan.video_queries[0] || (ru ? ruQ[0] : plan.queries[0]);
-  if (vq && process.env.YOUTUBE_API_KEY) jobs.push(['youtube', () => youtubeComments(vq, geo)]);
-  if (ru && ruQ[0] && process.env.VK_SERVICE_TOKEN) jobs.push(['vk', () => vkSearch(ruQ[0])]);
+  const vq0 = ru ? ruQ[0] : plan.queries[0];
+  const vqs = [...new Set([plan.video_queries[0] || vq0, plan.video_queries[1] || vq0].filter(Boolean))];
+  if (process.env.YOUTUBE_API_KEY) vqs.forEach(vq => jobs.push(['youtube', () => youtubeComments(vq, geo)]));
+  if (ru && process.env.VK_SERVICE_TOKEN) [...new Set(ruQ.slice(0, 2))].forEach(q => jobs.push(['vk', () => vkSearch(q)]));
   const use = jobs.slice(0, 14);
   const settled = await Promise.allSettled(use.map(([, fn]) => fn()));
   const stats = {}, lists = [];
+  // тематический фильтр: следы из ВК и YouTube должны пересекаться с брифом минимум по двум основам слов, из Яндекса по одной
+  const stems = brief ? topicStems(brief.product_name, brief.description, brief.category, ...(brief.pains || []), ...plan.queries, ...plan.ru_queries) : new Set();
   settled.forEach((s, i) => {
     const label = use[i][0], v = s.status === 'fulfilled' ? s.value : { status: 'error', items: [] };
     const st = stats[label] || (stats[label] = { requests: 0, items: 0, codes: [] });
-    st.requests++; st.items += v.items.length; if (!st.codes.includes(v.status)) st.codes.push(v.status);
-    lists.push(v.items);
+    const min = stems.size >= 3 ? (/^(youtube|vk)/.test(label) ? 2 : /^yandex/.test(label) ? 1 : 0) : 0;
+    const items = min ? v.items.filter(it => topicOverlap(it, stems) >= min) : v.items;
+    items.forEach(it => { if (!it.kind) it.kind = label.startsWith('yandex:forums') ? 'forum' : label.startsWith('yandex') ? 'web' : 'post'; });
+    st.requests++; st.items += items.length; if (v.items.length > items.length) st.dropped = (st.dropped || 0) + v.items.length - items.length;
+    if (!st.codes.includes(v.status)) st.codes.push(v.status);
+    lists.push(items);
   });
   const out = [], seen = new Set();
   for (let r = 0; out.length < MAX_TRACES && lists.some(l => r < l.length); r++) {
@@ -401,14 +437,26 @@ function verdictOf(score, measuredCount) {
 }
 
 // ---------- анти-галлюцинации ----------
-function sanitize(a, n) {
+function sanitize(a, n, snippets) {
+  const strictQ = Array.isArray(snippets);
   const idx = arr => [...new Set((Array.isArray(arr) ? arr : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < n))];
   const str = (v, m) => String(v == null ? '' : v).slice(0, m);
   const signals = {};
   for (const k of SIGNAL_KEYS) {
     const s = (a.signals || {})[k] || {};
-    const ev = idx(s.evidence_idx);
-    signals[k] = { score: Math.max(0, Math.min(100, Math.round(Number(s.score) || 0))), comment: str(s.comment, 400), evidence_idx: ev, measured: ev.length > 0 };
+    let ev = idx(s.evidence_idx), score = Math.max(0, Math.min(100, Math.round(Number(s.score) || 0)));
+    let quotes = [], weak = '';
+    if (strictQ) {
+      quotes = (Array.isArray(s.quotes) ? s.quotes : []).map(q => ({ idx: Number(q && q.idx), quote: str(q && q.quote, 260) }))
+        .filter(q => Number.isInteger(q.idx) && q.idx >= 0 && q.idx < n && quoteIn(q.quote, snippets[q.idx])).slice(0, 3);
+      if (ev.length) {
+        if (!quotes.length) weak = 'нет цитаты, подтверждающей вывод';
+        else ev = [...new Set([...quotes.map(q => q.idx), ...ev])];
+        if (!weak && (k === 'unresolved_pain' || k === 'willingness_to_pay') && !ev.some(i => ['comment', 'post', 'forum'].includes(snippets[i] && snippets[i].kind))) weak = 'найдены только статьи, живых обсуждений нет';
+      }
+      if (weak && score > WEAK_CAP) score = WEAK_CAP;
+    }
+    signals[k] = { score, comment: str(s.comment, 400), evidence_idx: ev, measured: ev.length > 0, ...(strictQ ? { quotes } : {}), ...(weak ? { weak: true, weak_reason: weak } : {}) };
   }
   const keep = x => x.evidence_idx.length > 0;
   const list = v => (Array.isArray(v) ? v : []);
@@ -475,7 +523,8 @@ async function quota(id) {
 // ---------- схемы Groq ----------
 const IDX = { type: 'array', items: { type: 'integer' } };
 const STR = { type: 'string' };
-const SIG_SCHEMA = { type: 'object', properties: { score: { type: 'integer' }, comment: STR, evidence_idx: IDX }, required: ['score', 'comment', 'evidence_idx'], additionalProperties: false };
+const QUOTES = { type: 'array', items: { type: 'object', properties: { idx: { type: 'integer' }, quote: STR }, required: ['idx', 'quote'], additionalProperties: false } };
+const SIG_SCHEMA = { type: 'object', properties: { score: { type: 'integer' }, comment: STR, evidence_idx: IDX, quotes: QUOTES }, required: ['score', 'comment', 'evidence_idx', 'quotes'], additionalProperties: false };
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const SCHEMA = obj({
   signals: obj({ demand: SIG_SCHEMA, unresolved_pain: SIG_SCHEMA, willingness_to_pay: SIG_SCHEMA, competition: SIG_SCHEMA, audience_reach: SIG_SCHEMA }),
@@ -486,8 +535,24 @@ const SCHEMA = obj({
 });
 const PLAN_SCHEMA = obj({ queries: { type: 'array', items: STR }, ru_queries: { type: 'array', items: STR }, subreddits: { type: 'array', items: STR }, hn_queries: { type: 'array', items: STR }, video_queries: { type: 'array', items: STR } });
 
-const SYS_ANALYZE = 'Ты — старший аналитик рынка. Оцени потенциал мини-продукта ТОЛЬКО по приведённым следам. Сигналы 0-100: demand (активность поиска решения), unresolved_pain (боль не закрыта текущими решениями), willingness_to_pay (платные аналоги/жалобы на цены), competition (ИНВЕРСИЯ: 100=конкуренты слабые, 0=рынок перегрет), audience_reach (концентрированные места обитания ЦА). Каждый сигнал, конкурент, тренд и сегмент ОБЯЗАН ссылаться хотя бы на один сниппет через evidence_idx; ссылайся только на сниппеты, которые действительно относятся к продукту и его аудитории. Если доказательств нет — для сигнала верни evidence_idx: [] и низкий score, для конкурентов, трендов и сегментов верни пустой массив. НЕ придумывай названия продуктов, каналов и сообществ. Среди следов бывают комментарии под видео и постами (YouTube, ВКонтакте): это голос аудитории, но мнение отдельных людей, не статистика; не делай по одному комментарию выводов о масштабе. Учитывай рынок из поля ГЕО. Все тексты (comment, summary, positioning, weakness, pain, offer_hypothesis, trend, opportunity) пиши ПО-РУССКИ. summary — 2-4 предложения.';
-const SYS_PLAN = 'Ты помогаешь искать в интернете следы спроса на мини-продукт. По брифу составь: queries — 2-3 поисковых запроса НА АНГЛИЙСКОМ (до 80 символов) так, как боль формулируют сами люди на Reddit; ru_queries — 2 запроса ПО-РУССКИ для Яндекса: первый — как аудитория описывает свою боль на форумах и отзовиках, второй — про аналоги, тренажёры и цены; subreddits — 2-3 реальных профильных сабреддита без «r/» (только латиница, цифры, подчёркивание); hn_queries — 1-2 коротких запроса для Hacker News про аналоги и рынок; video_queries — 1 запрос для поиска видео на YouTube по теме продукта (так, как называют ролики; на языке целевого рынка: по-русски для России, по-английски для Европы и США). Если рынок Европа или США, учитывай местные реалии (сервисы, правила, валюту) и выбирай сабреддиты этого региона. Только JSON по схеме.';
+const SYS_ANALYZE = 'Ты — старший аналитик рынка. Оцени потенциал мини-продукта ТОЛЬКО по приведённым следам. Сигналы 0-100: demand (активность поиска решения), unresolved_pain (боль не закрыта текущими решениями), willingness_to_pay (платные аналоги/жалобы на цены), competition (ИНВЕРСИЯ: 100=конкуренты слабые, 0=рынок перегрет), audience_reach (концентрированные места обитания ЦА). Каждый сигнал, конкурент, тренд и сегмент ОБЯЗАН ссылаться хотя бы на один сниппет через evidence_idx; ссылайся только на сниппеты, которые действительно относятся к продукту и его аудитории. Если доказательств нет — для сигнала верни evidence_idx: [] и низкий score, для конкурентов, трендов и сегментов верни пустой массив. НЕ придумывай названия продуктов, каналов и сообществ. Среди следов бывают комментарии под видео и постами (YouTube, ВКонтакте): это голос аудитории, но мнение отдельных людей, не статистика; не делай по одному комментарию выводов о масштабе. Учитывай рынок из поля ГЕО. Все тексты (comment, summary, positioning, weakness, pain, offer_hypothesis, trend, opportunity) пиши ПО-РУССКИ. summary — 2-4 предложения. Для КАЖДОГО сигнала верни quotes: 1-3 объекта {idx, quote}, где quote — ДОСЛОВНЫЙ фрагмент (5-25 слов) из сниппета с этим номером, скопированный без изменений и пересказа, который прямо подтверждает твой вывод. unresolved_pain подтверждай только словами людей о проблеме (жалобы, вопросы «как…», «не получается…»), а не статьями-инструкциями и рекламой; willingness_to_pay подтверждай только упоминанием цен, тарифов или оплаты. Если подходящей цитаты нет, верни quotes: [] и низкий score.';
+const SYS_PLAN = 'Ты помогаешь искать в интернете следы спроса на мини-продукт. По брифу составь: queries — 2-3 поисковых запроса НА АНГЛИЙСКОМ (до 80 символов) так, как боль формулируют сами люди на Reddit; ru_queries — 2 запроса ПО-РУССКИ для Яндекса: первый — как аудитория описывает свою боль на форумах и отзовиках, второй — про аналоги, тренажёры и цены; subreddits — 2-3 реальных профильных сабреддита без «r/» (только латиница, цифры, подчёркивание); hn_queries — 1-2 коротких запроса для Hacker News про аналоги и рынок; video_queries — 2 запроса для поиска видео на YouTube на языке целевого рынка (по-русски для России, по-английски для Европы и США): первый по теме продукта так, как называют ролики; второй про саму боль так, как её называют зрители («не получается…», «дорого…», «как найти…»), чтобы под такими роликами были жалобы в комментариях. Если рынок Европа или США, учитывай местные реалии (сервисы, правила, валюту) и выбирай сабреддиты этого региона. Только JSON по схеме.';
+
+const SYS_VERIFY = 'Ты проверяющий аналитик. Для каждого сигнала даны оценка, вывод и дословные цитаты из найденных следов. Реши по каждому сигналу, подтверждают ли цитаты именно этот вывод. supported=true только если цитаты прямо об этой теме: для unresolved_pain люди жалуются на проблему, для willingness_to_pay речь о цене или оплате, для demand ищут решение, для competition речь о похожих продуктах, для audience_reach указано, где собирается аудитория. Если цитаты про другую тему, общие рассуждения, реклама или мотивационный текст, supported=false. note — одна короткая фраза по-русски, почему. Только JSON по схеме.';
+const VERIFY_SCHEMA = { type: 'object', properties: { checks: { type: 'array', items: { type: 'object', properties: { signal: { type: 'string', enum: SIGNAL_KEYS }, supported: { type: 'boolean' }, note: STR }, required: ['signal', 'supported', 'note'], additionalProperties: false } } }, required: ['checks'], additionalProperties: false };
+async function verifySignals(brief, rep, timeoutMs) {
+  const rows = SIGNAL_KEYS.filter(k => rep.signals[k].measured && !rep.signals[k].weak && (rep.signals[k].quotes || []).length);
+  if (!rows.length) return;
+  const txt = rows.map(k => { const g = rep.signals[k]; return `signal: ${k}\nоценка: ${g.score}\nвывод: ${g.comment}\nцитаты:\n${g.quotes.map(q => '- «' + q.quote + '»').join('\n')}`; }).join('\n\n');
+  const r = await groq([{ role: 'system', content: SYS_VERIFY }, { role: 'user', content: `${briefText(brief)}\n\n${txt}` }], VERIFY_SCHEMA, 'intel_verify', 900, timeoutMs);
+  for (const c of (Array.isArray(r.checks) ? r.checks : [])) {
+    const g = rep.signals[c && c.signal];
+    if (!g || c.supported !== false || g.weak) continue;
+    g.weak = true; g.weak_reason = 'проверка не подтвердила: ' + String(c.note || '').slice(0, 160);
+    if (g.score > WEAK_CAP) g.score = WEAK_CAP;
+  }
+  rep.verified = true;
+}
 
 const briefText = b => `ПРОДУКТ: ${b.product_name}\nОПИСАНИЕ: ${b.description}\nКАТЕГОРИЯ: ${b.category || '—'}\nГЕО: ${geoLabel(b)}\nБОЛИ: ${b.pains.join(' | ') || '—'}`;
 function readBrief(b) {
@@ -531,7 +596,7 @@ async function deepQuota(id) {
 const normTxt = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const digitsOf = s => (String(s || '').match(/\d+/g) || []).filter(x => x.length > 1);
 
-const SYS_DEEP = 'Ты — стратег продукта. Тебе даны бриф, итоги базового анализа и пронумерованные следы (сначала базовые, затем свежие данные о конкурентах). Построй разбор идеи ТОЛЬКО по этим материалам. 1) competitor_analysis: для каждого конкурента из базового отчёта, о котором есть следы: strengths и weaknesses (коротко, по следам), evidence_idx. Не добавляй конкурентов, которых нет в базовом отчёте. 2) positioning: как отстроиться от конкурентов (2-3 предложения). 3) strategy: summary (3-4 предложения), differentiators, channels (типы каналов; названия площадок только если они есть в следах), risks. 4) next_steps — РОВНО 3 шага: title (действие), details (что именно сделать, 2-3 предложения), success_metric (дешёвая проверка: как понять, что шаг удался), based_on (какую слабость, сильную сторону конкурента или сигнал учитывает шаг), evidence_idx (подтверждающие следы; если шаг — гипотеза без следов, верни пустой массив). 5) pricing: price_points — только цены, которые ДОСЛОВНО встречаются в сниппетах (competitor, price_quote — дословная цитата с ценой, evidence_idx); advice — ориентир по цене подписки только если найдено минимум 2 цены, иначе пустая строка. Не придумывай цены, названия, цифры и сообщества. Всё пиши ПО-РУССКИ.';
+const SYS_DEEP = 'Ты — стратег продукта. Тебе даны бриф, итоги базового анализа и пронумерованные следы (сначала базовые, затем свежие данные о конкурентах). Построй разбор идеи ТОЛЬКО по этим материалам. 1) competitor_analysis: для каждого конкурента из базового отчёта, о котором есть следы: strengths и weaknesses (коротко, по следам), evidence_idx. Не добавляй конкурентов, которых нет в базовом отчёте. 2) positioning: как отстроиться от конкурентов (2-3 предложения). 3) strategy: summary (3-4 предложения), differentiators, channels (типы каналов; названия площадок только если они есть в следах), risks. 4) next_steps — РОВНО 3 шага: title (действие), details (что именно сделать, 2-3 предложения), success_metric (дешёвая проверка: как понять, что шаг удался), based_on (какую слабость, сильную сторону конкурента или сигнал учитывает шаг), evidence_idx (подтверждающие следы; если шаг — гипотеза без следов, верни пустой массив). 5) pricing: price_points — только цены, которые ДОСЛОВНО встречаются в сниппетах (competitor, price_quote — дословная цитата с ценой, evidence_idx); advice — ориентир по цене подписки только если найдено минимум 2 цены, иначе пустая строка. Не придумывай цены, названия, цифры и сообщества. Всё пиши ПО-РУССКИ. Цену называй только если это заявленная цена или тариф продукта: вопрос или сумма в комментарии, где человек спрашивает, не цена. Шаги должны развивать продукт из брифа, а не повторять функции конкурентов.';
 const DEEP_SCHEMA = obj({
   competitor_analysis: { type: 'array', items: obj({ name: STR, strengths: { type: 'array', items: STR }, weaknesses: { type: 'array', items: STR }, evidence_idx: IDX }) },
   positioning: STR,
@@ -642,7 +707,7 @@ export default async function handler(req, res) {
     const dc = await dailyCap('intel:plan', cap());
     if (!dc.ok) return dc.unavailable ? res.status(503).json({ error: 'guard_unavailable' }) : res.status(429).json({ error: 'daily_cap', message: 'Дневной лимит анализов исчерпан. Попробуйте завтра.' });
     try {
-      const plan = validatePlan(await groq([{ role: 'system', content: SYS_PLAN }, { role: 'user', content: briefText(rb.brief) }], PLAN_SCHEMA, 'intel_plan', 500, 5000));
+      const plan = validatePlan(await groq([{ role: 'system', content: SYS_PLAN }, { role: 'user', content: briefText(rb.brief) }], PLAN_SCHEMA, 'intel_plan', 600, 12000));
       if (plan.queries.length || plan.ru_queries.length) return res.status(200).json({ ok: true, plan });
     } catch (e) { console.error('plan failed:', e.message); }
     return res.status(200).json({ ok: true, plan: fallbackPlan(rb.brief), fallback: true });
@@ -665,7 +730,7 @@ export default async function handler(req, res) {
 
     let plan = validatePlan(req.body && req.body.plan);
     if (!plan.queries.length && !plan.ru_queries.length) plan = fallbackPlan(brief);
-    const { items: snippets, stats, unavailable } = await gatherSignals(plan, brief.target_geo, brief.target_city ? CITIES[brief.target_city].lr : 225);
+    const { items: snippets, stats, unavailable } = await gatherSignals(plan, brief.target_geo, brief.target_city ? CITIES[brief.target_city].lr : 225, brief);
     if (snippets.length < MIN_SNIPPETS) return noData(res, 'collect', snippets, stats, { unavailable });
 
     const left = BUDGET_MS - (Date.now() - t0);
@@ -675,13 +740,20 @@ export default async function handler(req, res) {
       analysis = await groq([
         { role: 'system', content: SYS_ANALYZE },
         { role: 'user', content: `${briefText(brief)}\n\nСЛЕДЫ (индекс = номер):\n${snippets.map(s => `[${s.idx}] (${s.source}) ${s.title}\n    ${s.snippet}\n    ${s.link}`).join('\n\n')}\n\nВерни JSON по схеме.` }
-      ], SCHEMA, 'intel_report', 2000, Math.min(4200, left - 1200));
+      ], SCHEMA, 'intel_report', 3600, Math.min(25000, left - 6000));
     } catch (e) {
       console.error('groq failed:', e.message);
       return res.status(502).json({ error: 'analyze_failed', detail: String(e.message) });
     }
 
-    const rep = sanitize(analysis, snippets.length);
+    const rep = sanitize(analysis, snippets.length, snippets);
+    if (process.env.INTEL_VERIFY !== '0') {
+      const vleft = BUDGET_MS - (Date.now() - t0);
+      if (vleft > 6000) {
+        try { await verifySignals(brief, rep, Math.min(15000, vleft - 3000)); }
+        catch (e) { console.error('verify failed:', e.message); rep.verified = false; }
+      }
+    }
     const measured = SIGNAL_KEYS.filter(k => rep.signals[k].measured).length, cited = citedUnique(rep);
     rep.coverage = { snippets: snippets.length, sources: [...new Set(snippets.map(s => s.source))], stats, measured_signals: measured, cited_unique: cited, unavailable };
     if (cited < MIN_CITED || measured < MIN_MEASURED) {
@@ -813,14 +885,14 @@ export default async function handler(req, res) {
     if (!dc2.ok) return dc2.unavailable ? res.status(503).json({ error: 'guard_unavailable' }) : res.status(429).json({ error: 'daily_cap' });
     const all = base.concat(traces);
     const baseSig = SIGNAL_KEYS.map(k => { const g = (report.signals || {})[k] || {}; return `${k}: ${g.measured ? g.score : 'нет данных'}`; }).join(', ');
-    const left = 7000 - (Date.now() - t0);
+    const left = 45000 - (Date.now() - t0);
     if (left < 3000) return res.status(200).json({ ok: false, reason: 'too_slow', message: 'Сервер не успел. Разбор не списан, повторите.' });
     let analysis;
     try {
       analysis = await groq([
         { role: 'system', content: SYS_DEEP },
         { role: 'user', content: `${briefText({ product_name: brief.product_name || '', description: brief.description || '', category: brief.category, target_geo: brief.target_geo, target_city: brief.target_city, pains: brief.pains || [] })}\nМОДЕЛЬ ЦЕНЫ ВЛАДЕЛЬЦА: ${brief.price_model || '—'}\n\nИТОГ БАЗОВОГО АНАЛИЗА: ${report.summary || ''}\nСИГНАЛЫ: ${baseSig}\nКОНКУРЕНТЫ БАЗОВОГО ОТЧЁТА: ${JSON.stringify((report.competitors || []).map(c => ({ name: c.name, type: c.type, positioning: c.positioning, weakness: c.weakness })))}\n\nСЛЕДЫ (индекс = номер):\n${all.map(s => `[${s.idx}] (${s.source}${s.competitor ? ', о конкуренте ' + s.competitor : ''}) ${s.title}\n    ${s.snippet}`).join('\n\n')}\n\nВерни JSON по схеме.` }
-      ], DEEP_SCHEMA, 'intel_deep', 2800, Math.min(6500, left - 600));
+      ], DEEP_SCHEMA, 'intel_deep', 3500, Math.min(30000, left - 1500));
     } catch (e) {
       console.error('deep groq failed:', e.message);
       return res.status(502).json({ error: 'analyze_failed', detail: String(e.message) });
@@ -842,4 +914,4 @@ export default async function handler(req, res) {
 }
 
 // для автотестов чистых функций
-export const _t = { yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };
+export const _t = { quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };

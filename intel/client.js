@@ -337,6 +337,8 @@
         '<div class="micro" style="margin-top:6px">вес ' + m[4].toFixed(2) + '</div></div>' +
         '<div><div class="bar" style="--c:' + m[3] + '"><i style="width:' + (ok ? Math.max(2, s.score || 0) : 100) + '%"></i></div>' +
         '<p style="font-size:13.5px">' + (ok ? '<b class="mono">' + esc(s.score) + '/100.</b> ' : '<b>Нет данных.</b> Сигнал исключён из итога. ') + esc(s.comment || '') + '</p>' +
+        (ok && s.weak ? '<p class="dim" style="font-size:12.5px;margin-top:4px"><b>Оценка ограничена 50:</b> ' + esc(s.weak_reason || 'нет подтверждения') + '.</p>' : '') +
+        (ok && s.quotes && s.quotes.length ? '<div class="dim" style="font-size:12.5px;margin-top:6px">' + s.quotes.map(function (q) { return '«' + esc(q.quote) + '» [' + (Number(q.idx) + 1) + ']'; }).join('<br>') + '</div>' : '') +
         (ok ? '<div>' + evChips(s.evidence_idx, sn) + '</div>' : '') + '</div></div>';
     }).join('') || '<p class="dim">Все сигналы скрыты фильтром «показывать неизмеренные».</p>';
 
