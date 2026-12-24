@@ -369,9 +369,9 @@
     var traceItems = sn.map(function (s, i) {
       if (prefs.traces === 'cited' && !cited.has(i)) return '';
       var u = safeUrl(s.link);
-      return '<li class="' + (cited.has(i) ? 'cited' : '') + '"><b>[' + (i + 1) + ']</b>' +
+      return '<li class="' + (cited.has(i) ? 'cited' : '') + (s.off_topic ? ' off' : '') + '"><b>[' + (i + 1) + ']</b>' +
         (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(s.title) + '</a>' : esc(s.title)) +
-        '<small>' + esc(s.source) + (cited.has(i) ? ' · использован в выводах' : '') + '</small>' +
+        '<small>' + esc(s.source) + (s.off_topic ? ' · не по теме, не использован' : cited.has(i) ? ' · использован в выводах' : '') + '</small>' +
         (s.snippet ? '<small>' + esc(s.snippet) + '</small>' : '') + '</li>';
     }).join('') || '<li>Под этот фильтр следов нет.</li>';
 

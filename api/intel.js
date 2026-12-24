@@ -127,7 +127,7 @@ function parseRss(xml, source, limit = 6) {
 // Яндекс отвечает 429, если несколько запросов уходят одновременно: ставим их в очередь с интервалом
 // и один раз повторяем запрос, получивший 429.
 let yGate = Promise.resolve();
-function yandexSlot(gapMs = 300) {
+function yandexSlot(gapMs = 1100) {
   const p = yGate.then(() => new Promise(r => setTimeout(r, gapMs)));
   yGate = p;
   return p;
@@ -135,7 +135,7 @@ function yandexSlot(gapMs = 300) {
 async function yandexSearch(q, geo, lr) {
   const first = await yandexSearchOnce(q, geo, lr);
   if (first.status !== 429) return first;
-  await new Promise(r => setTimeout(r, 700));
+  await new Promise(r => setTimeout(r, 1500));
   return yandexSearchOnce(q, geo, lr);
 }
 async function yandexSearchOnce(q, geo, lr) {
@@ -199,7 +199,7 @@ async function hnSearch(q) {
 
 // YouTube: ищем видео по теме и берём комментарии под ними (сами видео не разбираем).
 // Квота: search.list ограничен 100 вызовами в сутки на проект, поэтому ставим свой суточный счётчик.
-async function youtubeComments(q, geo) {
+async function youtubeComments(q, geo, stems) {
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) return { status: 'no_key', items: [] };
   const cap = Number(process.env.YOUTUBE_DAILY_SEARCHES) || 90;
@@ -209,7 +209,8 @@ async function youtubeComments(q, geo) {
   try {
     const r = await sreq('GET', `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=4&order=relevance&relevanceLanguage=${lang}&q=${encodeURIComponent(String(q).slice(0, 120))}`, hdr, null, 5000);
     if (r.status !== 200) return { status: r.status, items: [] };
-    const videos = (JSON.parse(r.text).items || []).map(v => ({ id: v.id && v.id.videoId, title: cleanTxt(v.snippet && v.snippet.title) })).filter(v => v.id && /^[\w-]{6,20}$/.test(v.id));
+    const videos = (JSON.parse(r.text).items || []).map(v => ({ id: v.id && v.id.videoId, title: cleanTxt(v.snippet && v.snippet.title) })).filter(v => v.id && /^[\w-]{6,20}$/.test(v.id))
+      .filter(v => !stems || stems.size < 3 || topicOverlap({ title: v.title, snippet: '' }, stems) >= 1);   // комментарии берём только под видео по теме
     const got = await Promise.allSettled(videos.map(v =>
       sreq('GET', `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${v.id}&maxResults=25&order=relevance&textFormat=plainText`, hdr, null, 5000)
         .then(c => ({ v, c }))));
@@ -241,7 +242,7 @@ async function vkCall(method, params, key) {
   if (j.error) console.log('VK error', method, j.error.error_code, String(j.error.error_msg || '').slice(0, 200));
   return j.error ? { status: `vk_${j.error.error_code}` } : { status: 200, data: j.response };
 }
-async function vkSearch(q) {
+async function vkSearch(q, stems) {
   const key = process.env.VK_SERVICE_TOKEN;
   if (!key) return { status: 'no_key', items: [] };
   try {
@@ -249,7 +250,7 @@ async function vkSearch(q) {
     const since = String(Math.floor(Date.now() / 1000) - 180 * 86400);
     const s1 = await vkCall('newsfeed.search', { q: String(q).slice(0, 150), count: '20', extended: '0', start_time: since }, key);
     if (s1.status !== 200) return { status: s1.status, items: [] };
-    const posts = ((s1.data && s1.data.items) || []).filter(p => p && p.id && p.owner_id && cleanTxt(p.text).length >= 40);
+    const posts = ((s1.data && s1.data.items) || []).filter(p => p && p.id && p.owner_id && cleanTxt(p.text).length >= 40 && (!stems || stems.size < 3 || topicOverlap({ title: '', snippet: cleanTxt(p.text) }, stems) >= (stems.size >= 12 ? 3 : 2)));
     const out = posts.slice(0, 5).map(p => ({ title: cleanTxt(p.text).slice(0, 90), snippet: cleanTxt(p.text).slice(0, 350), link: `https://vk.com/wall${p.owner_id}_${p.id}`, source: 'vk', kind: 'post' }));
     const hot = posts.filter(p => p.comments && p.comments.count > 0).sort((a, b) => b.comments.count - a.comments.count).slice(0, 3);
     const got = await Promise.allSettled(hot.map(p => vkCall('wall.getComments', { owner_id: String(p.owner_id), post_id: String(p.id), count: '25', sort: 'desc', thread_items_count: '0' }, key).then(c => ({ p, c }))));
@@ -319,6 +320,7 @@ async function gatherSignals(plan, geo, lr, brief) {
   const yOn = !!(process.env.YANDEX_SEARCH_API_KEY && process.env.YANDEX_FOLDER_ID);
   const ru = geo === 'RU';
   const ruQ = (plan.ru_queries.length ? plan.ru_queries : plan.queries);
+  const stems = brief ? topicStems(brief.product_name, brief.description, brief.category, ...(brief.pains || []), ...plan.queries, ...plan.ru_queries) : new Set();
   if (yOn) {
     ruQ.slice(0, 2).forEach(q => jobs.push(['yandex', () => yandexSearch(q, geo, lr)]));
     if (ru && ruQ[0]) {   // обсуждения и отзывы там, где люди пишут о болях (ВК, Пикабу, Хабр, vc.ru, Telegram, отзовики)
@@ -331,17 +333,16 @@ async function gatherSignals(plan, geo, lr, brief) {
   if (!(ru && yOn)) plan.hn_queries.forEach(q => jobs.push(['hn', () => hnSearch(q)]));   // для русскоязычных ниш HN даёт шум
   const vq0 = ru ? ruQ[0] : plan.queries[0];
   const vqs = [...new Set([plan.video_queries[0] || vq0, plan.video_queries[1] || vq0].filter(Boolean))];
-  if (process.env.YOUTUBE_API_KEY) vqs.forEach(vq => jobs.push(['youtube', () => youtubeComments(vq, geo)]));
-  if (ru && process.env.VK_SERVICE_TOKEN) [...new Set(ruQ.slice(0, 2))].forEach(q => jobs.push(['vk', () => vkSearch(q)]));
+  if (process.env.YOUTUBE_API_KEY) vqs.forEach(vq => jobs.push(['youtube', () => youtubeComments(vq, geo, stems)]));
+  if (ru && process.env.VK_SERVICE_TOKEN) [...new Set(ruQ.slice(0, 2))].forEach(q => jobs.push(['vk', () => vkSearch(q, stems)]));
   const use = jobs.slice(0, 14);
   const settled = await Promise.allSettled(use.map(([, fn]) => fn()));
   const stats = {}, lists = [];
-  // тематический фильтр: следы из ВК и YouTube должны пересекаться с брифом минимум по двум основам слов, из Яндекса по одной
-  const stems = brief ? topicStems(brief.product_name, brief.description, brief.category, ...(brief.pains || []), ...plan.queries, ...plan.ru_queries) : new Set();
+  // тематический фильтр: ВК и YouTube отбираются внутри источников (по постам и видео), результаты Яндекса должны пересекаться с брифом
   settled.forEach((s, i) => {
     const label = use[i][0], v = s.status === 'fulfilled' ? s.value : { status: 'error', items: [] };
     const st = stats[label] || (stats[label] = { requests: 0, items: 0, codes: [] });
-    const min = stems.size >= 3 ? (/^(youtube|vk)/.test(label) ? 2 : /^yandex/.test(label) ? 1 : 0) : 0;
+    const min = stems.size >= 3 && /^yandex/.test(label) ? 1 : 0;
     const items = min ? v.items.filter(it => topicOverlap(it, stems) >= min) : v.items;
     items.forEach(it => { if (!it.kind) it.kind = label.startsWith('yandex:forums') ? 'forum' : label.startsWith('yandex') ? 'web' : 'post'; });
     st.requests++; st.items += items.length; if (v.items.length > items.length) st.dropped = (st.dropped || 0) + v.items.length - items.length;
@@ -353,9 +354,9 @@ async function gatherSignals(plan, geo, lr, brief) {
     for (const l of lists) {
       const it = l[r];
       if (!it || out.length >= MAX_TRACES) continue;
-      const key = it.link || it.title;
-      if (seen.has(key)) continue;
-      seen.add(key); out.push({ ...it, idx: out.length });
+      const key = it.link || it.title, k2 = 'n:' + normQ(it.snippet).slice(0, 90);
+      if (seen.has(key) || seen.has(k2)) continue;
+      seen.add(key); seen.add(k2); out.push({ ...it, idx: out.length });
     }
   }
   // семейство источников недоступно целиком (только 403/429, ноль следов) — это не вина описания
@@ -439,7 +440,9 @@ function verdictOf(score, measuredCount) {
 // ---------- анти-галлюцинации ----------
 function sanitize(a, n, snippets) {
   const strictQ = Array.isArray(snippets);
-  const idx = arr => [...new Set((Array.isArray(arr) ? arr : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < n))];
+  const rawIdx = arr => [...new Set((Array.isArray(arr) ? arr : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < n))];
+  const off = new Set(rawIdx(a.off_topic_idx));
+  const idx = arr => rawIdx(arr).filter(i => !off.has(i));
   const str = (v, m) => String(v == null ? '' : v).slice(0, m);
   const signals = {};
   for (const k of SIGNAL_KEYS) {
@@ -448,7 +451,7 @@ function sanitize(a, n, snippets) {
     let quotes = [], weak = '';
     if (strictQ) {
       quotes = (Array.isArray(s.quotes) ? s.quotes : []).map(q => ({ idx: Number(q && q.idx), quote: str(q && q.quote, 260) }))
-        .filter(q => Number.isInteger(q.idx) && q.idx >= 0 && q.idx < n && quoteIn(q.quote, snippets[q.idx])).slice(0, 3);
+        .filter(q => Number.isInteger(q.idx) && q.idx >= 0 && q.idx < n && !off.has(q.idx) && quoteIn(q.quote, snippets[q.idx])).slice(0, 3);
       if (ev.length) {
         if (!quotes.length) weak = 'нет цитаты, подтверждающей вывод';
         else ev = [...new Set([...quotes.map(q => q.idx), ...ev])];
@@ -465,7 +468,8 @@ function sanitize(a, n, snippets) {
     competitors: list(a.competitors).map(c => ({ name: str(c.name, 100), type: c.type === 'indirect' ? 'indirect' : 'direct', positioning: str(c.positioning, 300), weakness: str(c.weakness, 300), evidence_idx: idx(c.evidence_idx) })).filter(keep).slice(0, 8),
     trends: list(a.trends).map(t => ({ trend: str(t.trend, 120), opportunity: str(t.opportunity, 300), evidence_idx: idx(t.evidence_idx) })).filter(keep).slice(0, 6),
     base_segments: list(a.base_segments).map(s => ({ name: str(s.name, 120), pain: str(s.pain, 300), habitats: list(s.habitats).slice(0, 6).map(h => str(h, 80)), offer_hypothesis: str(s.offer_hypothesis, 300), evidence_idx: idx(s.evidence_idx) })).filter(keep).slice(0, 4),
-    summary: str(a.summary, 800)
+    summary: str(a.summary, 800),
+    off_topic_idx: [...off]
   };
 }
 function citedUnique(rep) {
@@ -531,12 +535,13 @@ const SCHEMA = obj({
   competitors: { type: 'array', items: obj({ name: STR, type: { type: 'string', enum: ['direct', 'indirect'] }, positioning: STR, weakness: STR, evidence_idx: IDX }) },
   trends: { type: 'array', items: obj({ trend: STR, opportunity: STR, evidence_idx: IDX }) },
   base_segments: { type: 'array', items: obj({ name: STR, pain: STR, habitats: { type: 'array', items: STR }, offer_hypothesis: STR, evidence_idx: IDX }) },
-  summary: STR
+  summary: STR,
+  off_topic_idx: IDX
 });
 const PLAN_SCHEMA = obj({ queries: { type: 'array', items: STR }, ru_queries: { type: 'array', items: STR }, subreddits: { type: 'array', items: STR }, hn_queries: { type: 'array', items: STR }, video_queries: { type: 'array', items: STR } });
 
-const SYS_ANALYZE = 'Ты — старший аналитик рынка. Оцени потенциал мини-продукта ТОЛЬКО по приведённым следам. Сигналы 0-100: demand (активность поиска решения), unresolved_pain (боль не закрыта текущими решениями), willingness_to_pay (платные аналоги/жалобы на цены), competition (ИНВЕРСИЯ: 100=конкуренты слабые, 0=рынок перегрет), audience_reach (концентрированные места обитания ЦА). Каждый сигнал, конкурент, тренд и сегмент ОБЯЗАН ссылаться хотя бы на один сниппет через evidence_idx; ссылайся только на сниппеты, которые действительно относятся к продукту и его аудитории. Если доказательств нет — для сигнала верни evidence_idx: [] и низкий score, для конкурентов, трендов и сегментов верни пустой массив. НЕ придумывай названия продуктов, каналов и сообществ. Среди следов бывают комментарии под видео и постами (YouTube, ВКонтакте): это голос аудитории, но мнение отдельных людей, не статистика; не делай по одному комментарию выводов о масштабе. Учитывай рынок из поля ГЕО. Все тексты (comment, summary, positioning, weakness, pain, offer_hypothesis, trend, opportunity) пиши ПО-РУССКИ. summary — 2-4 предложения. Для КАЖДОГО сигнала верни quotes: 1-3 объекта {idx, quote}, где quote — ДОСЛОВНЫЙ фрагмент (5-25 слов) из сниппета с этим номером, скопированный без изменений и пересказа, который прямо подтверждает твой вывод. unresolved_pain подтверждай только словами людей о проблеме (жалобы, вопросы «как…», «не получается…»), а не статьями-инструкциями и рекламой; willingness_to_pay подтверждай только упоминанием цен, тарифов или оплаты. Если подходящей цитаты нет, верни quotes: [] и низкий score.';
-const SYS_PLAN = 'Ты помогаешь искать в интернете следы спроса на мини-продукт. По брифу составь: queries — 2-3 поисковых запроса НА АНГЛИЙСКОМ (до 80 символов) так, как боль формулируют сами люди на Reddit; ru_queries — 2 запроса ПО-РУССКИ для Яндекса: первый — как аудитория описывает свою боль на форумах и отзовиках, второй — про аналоги, тренажёры и цены; subreddits — 2-3 реальных профильных сабреддита без «r/» (только латиница, цифры, подчёркивание); hn_queries — 1-2 коротких запроса для Hacker News про аналоги и рынок; video_queries — 2 запроса для поиска видео на YouTube на языке целевого рынка (по-русски для России, по-английски для Европы и США): первый по теме продукта так, как называют ролики; второй про саму боль так, как её называют зрители («не получается…», «дорого…», «как найти…»), чтобы под такими роликами были жалобы в комментариях. Если рынок Европа или США, учитывай местные реалии (сервисы, правила, валюту) и выбирай сабреддиты этого региона. Только JSON по схеме.';
+const SYS_ANALYZE = 'Ты — старший аналитик рынка. Оцени потенциал мини-продукта ТОЛЬКО по приведённым следам. Сигналы 0-100: demand (активность поиска решения), unresolved_pain (боль не закрыта текущими решениями), willingness_to_pay (платные аналоги/жалобы на цены), competition (ИНВЕРСИЯ: 100=конкуренты слабые, 0=рынок перегрет), audience_reach (концентрированные места обитания ЦА). Каждый сигнал, конкурент, тренд и сегмент ОБЯЗАН ссылаться хотя бы на один сниппет через evidence_idx; ссылайся только на сниппеты, которые действительно относятся к продукту и его аудитории. Если доказательств нет — для сигнала верни evidence_idx: [] и низкий score, для конкурентов, трендов и сегментов верни пустой массив. НЕ придумывай названия продуктов, каналов и сообществ. Среди следов бывают комментарии под видео и постами (YouTube, ВКонтакте): это голос аудитории, но мнение отдельных людей, не статистика; не делай по одному комментарию выводов о масштабе. Учитывай рынок из поля ГЕО. Все тексты (comment, summary, positioning, weakness, pain, offer_hypothesis, trend, opportunity) пиши ПО-РУССКИ. summary — 2-4 предложения. Для КАЖДОГО сигнала верни quotes: 1-3 объекта {idx, quote}, где quote — ДОСЛОВНЫЙ фрагмент (5-25 слов) из сниппета с этим номером, скопированный без изменений и пересказа, который прямо подтверждает твой вывод. unresolved_pain подтверждай только словами людей о проблеме (жалобы, вопросы «как…», «не получается…»), а не статьями-инструкциями и рекламой; willingness_to_pay подтверждай только упоминанием цен, тарифов или оплаты. Если подходящей цитаты нет, верни quotes: [] и низкий score. Конкурент — это продукт или сервис, который решает ту же задачу пользователя; в name пиши название продукта или компании, а не заголовок статьи. Сервисы, делающие лишь одну функцию продукта (например, мониторинг цен), не считай прямыми конкурентами. В off_topic_idx перечисли номера следов, которые не относятся ни к продукту, ни к его аудитории (случайные посты, комментарии под посторонними видео): такие следы не используй в выводах.';
+const SYS_PLAN = 'Ты помогаешь искать в интернете следы спроса на мини-продукт. По брифу составь: queries — 2-3 поисковых запроса НА АНГЛИЙСКОМ (до 80 символов) так, как боль формулируют сами люди на Reddit; ru_queries — 2 запроса ПО-РУССКИ для Яндекса: первый — как аудитория описывает свою боль на форумах и отзовиках, второй — про готовые сервисы и цены для ТОЙ ЖЕ задачи пользователя, которую решает продукт (не про отдельные функции внутри продукта); subreddits — 2-3 реальных профильных сабреддита без «r/» (только латиница, цифры, подчёркивание); hn_queries — 1-2 коротких запроса для Hacker News про аналоги и рынок; video_queries — 2 запроса для поиска видео на YouTube на языке целевого рынка (по-русски для России, по-английски для Европы и США): первый по теме продукта так, как называют ролики; второй про саму боль так, как её называют зрители («не получается…», «дорого…», «как найти…»), чтобы под такими роликами были жалобы в комментариях. Если рынок Европа или США, учитывай местные реалии (сервисы, правила, валюту) и выбирай сабреддиты этого региона. Только JSON по схеме.';
 
 const SYS_VERIFY = 'Ты проверяющий аналитик. Для каждого сигнала даны оценка, вывод и дословные цитаты из найденных следов. Реши по каждому сигналу, подтверждают ли цитаты именно этот вывод. supported=true только если цитаты прямо об этой теме: для unresolved_pain люди жалуются на проблему, для willingness_to_pay речь о цене или оплате, для demand ищут решение, для competition речь о похожих продуктах, для audience_reach указано, где собирается аудитория. Если цитаты про другую тему, общие рассуждения, реклама или мотивационный текст, supported=false. note — одна короткая фраза по-русски, почему. Только JSON по схеме.';
 const VERIFY_SCHEMA = { type: 'object', properties: { checks: { type: 'array', items: { type: 'object', properties: { signal: { type: 'string', enum: SIGNAL_KEYS }, supported: { type: 'boolean' }, note: STR }, required: ['signal', 'supported', 'note'], additionalProperties: false } } }, required: ['checks'], additionalProperties: false };
@@ -747,6 +752,7 @@ export default async function handler(req, res) {
     }
 
     const rep = sanitize(analysis, snippets.length, snippets);
+    rep.off_topic_idx.forEach(i => { if (snippets[i]) snippets[i].off_topic = true; });
     if (process.env.INTEL_VERIFY !== '0') {
       const vleft = BUDGET_MS - (Date.now() - t0);
       if (vleft > 6000) {
@@ -755,7 +761,7 @@ export default async function handler(req, res) {
       }
     }
     const measured = SIGNAL_KEYS.filter(k => rep.signals[k].measured).length, cited = citedUnique(rep);
-    rep.coverage = { snippets: snippets.length, sources: [...new Set(snippets.map(s => s.source))], stats, measured_signals: measured, cited_unique: cited, unavailable };
+    rep.coverage = { snippets: snippets.length, sources: [...new Set(snippets.map(s => s.source))], stats, measured_signals: measured, cited_unique: cited, off_topic: rep.off_topic_idx.length, unavailable };
     if (cited < MIN_CITED || measured < MIN_MEASURED) {
       return res.status(200).json({ ok: false, reason: 'no_data', stage: 'analyze', coverage: rep.coverage, summary: rep.summary,
         message: 'Найденные следы почти не относятся к вашему продукту, поэтому оценку по ним давать нельзя. Пакет не списан.' });
@@ -891,7 +897,7 @@ export default async function handler(req, res) {
     try {
       analysis = await groq([
         { role: 'system', content: SYS_DEEP },
-        { role: 'user', content: `${briefText({ product_name: brief.product_name || '', description: brief.description || '', category: brief.category, target_geo: brief.target_geo, target_city: brief.target_city, pains: brief.pains || [] })}\nМОДЕЛЬ ЦЕНЫ ВЛАДЕЛЬЦА: ${brief.price_model || '—'}\n\nИТОГ БАЗОВОГО АНАЛИЗА: ${report.summary || ''}\nСИГНАЛЫ: ${baseSig}\nКОНКУРЕНТЫ БАЗОВОГО ОТЧЁТА: ${JSON.stringify((report.competitors || []).map(c => ({ name: c.name, type: c.type, positioning: c.positioning, weakness: c.weakness })))}\n\nСЛЕДЫ (индекс = номер):\n${all.map(s => `[${s.idx}] (${s.source}${s.competitor ? ', о конкуренте ' + s.competitor : ''}) ${s.title}\n    ${s.snippet}`).join('\n\n')}\n\nВерни JSON по схеме.` }
+        { role: 'user', content: `${briefText({ product_name: brief.product_name || '', description: brief.description || '', category: brief.category, target_geo: brief.target_geo, target_city: brief.target_city, pains: brief.pains || [] })}\nМОДЕЛЬ ЦЕНЫ ВЛАДЕЛЬЦА: ${brief.price_model || '—'}\n\nИТОГ БАЗОВОГО АНАЛИЗА: ${report.summary || ''}\nСИГНАЛЫ: ${baseSig}\nКОНКУРЕНТЫ БАЗОВОГО ОТЧЁТА: ${JSON.stringify((report.competitors || []).map(c => ({ name: c.name, type: c.type, positioning: c.positioning, weakness: c.weakness })))}\n\nСЛЕДЫ (индекс = номер):\n${all.filter(s => !s.off_topic).map(s => `[${s.idx}] (${s.source}${s.competitor ? ', о конкуренте ' + s.competitor : ''}) ${s.title}\n    ${s.snippet}`).join('\n\n')}\n\nВерни JSON по схеме.` }
       ], DEEP_SCHEMA, 'intel_deep', 3500, Math.min(30000, left - 1500));
     } catch (e) {
       console.error('deep groq failed:', e.message);
