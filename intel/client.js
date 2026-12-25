@@ -173,6 +173,7 @@
       signals: sn,
       report: {
         summary: 'Боль подтверждается прямыми обсуждениями: график меняют без согласования, а переработки нечем доказать. Существующие инструменты закрывают задачи администрации, а не сотрудника — это оставляет нишу личного учёта. Готовность платить по найденным следам оценить нельзя, поэтому сигнал исключён из итога.',
+        confidence: { verified_signals: 3, verified: ['demand','competition','audience_reach'], weak_signals: ['unresolved_pain'], missing_signals: ['willingness_to_pay'], degraded_sources: ['yandex:reviews'], unavailable: [], score_range: [41, 71] },
         coverage: { snippets: 6, sources: ['reddit', 'hn'], measured_signals: 4, cited_unique: 6, stats: { 'reddit:all': { requests: 2, items: 4, codes: [200] }, 'reddit:r/nursing': { requests: 1, items: 1, codes: [200] }, 'hn': { requests: 1, items: 1, codes: [200] } } },
         signals: {
           demand: { score: 72, measured: true, evidence_idx: [0, 1], comment: 'Люди регулярно заводят обсуждения про график и учёт часов, ищут инструменты и описывают самодельные решения в заметках.' },
@@ -310,6 +311,18 @@
       [0, 1, 2, 3, 4].map(function () { return '<div class="skel" style="height:44px;margin-bottom:10px"></div>'; }).join('') + '</section>';
   }
 
+  function confNote(rep) {
+    var c = rep && rep.confidence;
+    if (!c || !Array.isArray(c.score_range)) return '';
+    var names = { demand: 'спрос', unresolved_pain: 'боль', willingness_to_pay: 'готовность платить', competition: 'конкуренты', audience_reach: 'доступность аудитории' };
+    var list = function (a) { return (a || []).map(function (k) { return names[k] || k; }).join(', '); };
+    var parts = ['Подтверждено сигналов: ' + c.verified_signals + ' из 5.'];
+    if (c.weak_signals && c.weak_signals.length) parts.push('Без подтверждающей цитаты, в итог не входят: ' + list(c.weak_signals) + '.');
+    if (c.missing_signals && c.missing_signals.length) parts.push('Нет подтверждающих следов в найденной выборке: ' + list(c.missing_signals) + '.');
+    if (c.degraded_sources && c.degraded_sources.length) parts.push('Источники ответили ошибкой или лимитом: ' + c.degraded_sources.join(', ') + '.');
+    if (c.score_range[0] !== c.score_range[1]) parts.push('Если неподтверждённые сигналы оказались бы худшими или лучшими, балл лежал бы между ' + c.score_range[0] + ' и ' + c.score_range[1] + '.');
+    return parts.join(' ');
+  }
   function renderReport(run) {
     state.current = run;
     $('exportBtn').disabled = false; $('copyBtn').disabled = false; $('pdfBtn').disabled = false;
@@ -336,8 +349,8 @@
         '<div class="hint">' + esc(m[2]) + '</div>' +
         '<div class="micro" style="margin-top:6px">вес ' + m[4].toFixed(2) + '</div></div>' +
         '<div><div class="bar" style="--c:' + m[3] + '"><i style="width:' + (ok ? Math.max(2, s.score || 0) : 100) + '%"></i></div>' +
-        '<p style="font-size:13.5px">' + (ok ? '<b class="mono">' + esc(s.score) + '/100.</b> ' : '<b>Нет данных.</b> Сигнал исключён из итога. ') + esc(s.comment || '') + '</p>' +
-        (ok && s.weak ? '<p class="dim" style="font-size:12.5px;margin-top:4px"><b>Оценка ограничена 50:</b> ' + esc(s.weak_reason || 'нет подтверждения') + '.</p>' : '') +
+        '<p style="font-size:13.5px">' + (ok ? '<b class="mono">' + esc(s.score) + '/100.</b> ' : '<b>Нет подтверждающих следов.</b> Это не значит, что явления нет: оно не найдено в собранной выборке. Сигнал исключён из итога. ') + esc(s.comment || '') + '</p>' +
+        (ok && s.weak ? '<p class="dim" style="font-size:12.5px;margin-top:4px"><b>' + (rep.confidence ? 'Не входит в итог:' : 'Оценка ограничена 50:') + '</b> ' + esc(s.weak_reason || 'нет подтверждения') + '.</p>' : '') +
         (ok && s.quotes && s.quotes.length ? '<div class="dim" style="font-size:12.5px;margin-top:6px">' + s.quotes.map(function (q) { return '«' + esc(q.quote) + '» [' + (Number(q.idx) + 1) + ']'; }).join('<br>') + '</div>' : '') +
         (ok ? '<div>' + evChips(s.evidence_idx, sn) + '</div>' : '') + '</div></div>';
     }).join('') || '<p class="dim">Все сигналы скрыты фильтром «показывать неизмеренные».</p>';
@@ -387,7 +400,7 @@
       '<p class="dim" style="font-size:13.5px">' + esc((run.brief && run.brief.product_name) || '') + ' · ' + esc(fmtDate(run.created_at)) +
       (run.brief && run.brief.category ? ' · ' + esc(run.brief.category) : '') + (geoLabel(run.brief) ? ' · ' + esc(geoLabel(run.brief)) : '') + '</p>' +
       (rep.summary ? '<p style="margin-top:12px">' + esc(rep.summary) + '</p>' : '') + '</div></div>' +
-      (partial ? '<div class="notice" style="margin-top:15px"><b>По неполным данным.</b> Измерено ' + esc(cov.measured_signals) + ' из 5 сигналов: непокрытые не обнулены, а исключены из итога, балл пересчитан по измеренным.</div>' : '') +
+      (rep.confidence ? '<div class="notice" style="margin-top:15px"><b>Надёжность оценки.</b> ' + esc(confNote(rep)) + '</div>' : (partial ? '<div class="notice" style="margin-top:15px"><b>По неполным данным.</b> Измерено ' + esc(cov.measured_signals) + ' из 5 сигналов: непокрытые не обнулены, а исключены из итога, балл пересчитан по измеренным.</div>' : '')) +
       '</section>' +
       '<section class="card"><h3>Сигналы</h3>' + sigHtml + '</section>' +
       (comp ? '<section class="card"><h3>Конкуренты</h3><div class="grid2">' + comp + '</div></section>' : '') +

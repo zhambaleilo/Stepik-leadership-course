@@ -38,6 +38,8 @@ const geoLabel = b => b.target_geo === 'RU' && CITIES[b.target_city] ? `Росс
 // Площадки, которые ищем через Яндекс (у большинства нет открытого API): форумы, соцсети, отзовики.
 const RU_FORUMS = '(site:vk.com | site:pikabu.ru | site:vc.ru | site:habr.com | site:t.me)';
 const RU_REVIEWS = '(site:otzovik.com | site:irecommend.ru)';
+const RU_QA = '(site:otvet.mail.ru | site:q.yandex.ru | site:buhonline.ru | site:klerk.ru)';
+const RU_APPS = '(site:play.google.com | site:rustore.ru | site:apps.apple.com)';
 const HOSTS = [['vk.com', 'vk'], ['pikabu.ru', 'pikabu'], ['vc.ru', 'vc.ru'], ['habr.com', 'habr'], ['t.me', 'telegram'], ['otzovik.com', 'otzovik'], ['irecommend.ru', 'irecommend']];
 function hostSource(link) {
   try {
@@ -326,6 +328,10 @@ async function gatherSignals(plan, geo, lr, brief) {
     if (ru && ruQ[0]) {   // обсуждения и отзывы там, где люди пишут о болях (ВК, Пикабу, Хабр, vc.ru, Telegram, отзовики)
       jobs.push(['yandex:forums', () => yandexSearch(`${ruQ[0]} ${RU_FORUMS}`, geo, lr)]);
       jobs.push(['yandex:reviews', () => yandexSearch(`${ruQ[ruQ.length > 1 ? 1 : 0]} ${RU_REVIEWS}`, geo, lr)]);
+      if (process.env.INTEL_EXTRA_SOURCES !== '0') {   // вопросы людей и отзывы на приложения: там боль названа прямо
+        jobs.push(['yandex:qa', () => yandexSearch(`${ruQ[0]} ${RU_QA}`, geo, lr)]);
+        jobs.push(['yandex:apps', () => yandexSearch(`${ruQ[ruQ.length > 1 ? 1 : 0]} ${RU_APPS}`, geo, lr)]);
+      }
     }
   }
   if (!(ru && yOn)) plan.queries.forEach(q => jobs.push(['reddit:all', () => redditRss(q)]));
@@ -344,7 +350,7 @@ async function gatherSignals(plan, geo, lr, brief) {
     const st = stats[label] || (stats[label] = { requests: 0, items: 0, codes: [] });
     const min = stems.size >= 3 && /^yandex/.test(label) ? 1 : 0;
     const items = min ? v.items.filter(it => topicOverlap(it, stems) >= min) : v.items;
-    items.forEach(it => { if (!it.kind) it.kind = label.startsWith('yandex:forums') ? 'forum' : label.startsWith('yandex') ? 'web' : 'post'; });
+    items.forEach(it => { if (!it.kind) it.kind = label.startsWith('yandex:forums') || label.startsWith('yandex:qa') ? 'forum' : label.startsWith('yandex:apps') || label.startsWith('yandex:reviews') ? 'review' : label.startsWith('yandex') ? 'web' : 'post'; });
     st.requests++; st.items += items.length; if (v.items.length > items.length) st.dropped = (st.dropped || 0) + v.items.length - items.length;
     if (!st.codes.includes(v.status)) st.codes.push(v.status);
     lists.push(items);
@@ -424,20 +430,53 @@ function scoring() {
   scCache = def;
   return scCache;
 }
+// Сигнал считается подтверждённым, если по нему есть следы и нет пометки weak (оценка без цитаты или только по статьям).
+// INTEL_WEAK_MODE=neutral возвращает прежнее поведение: слабый сигнал остаётся в итоге с оценкой не выше 50.
+const weakExcluded = () => (process.env.INTEL_WEAK_MODE || 'exclude') !== 'neutral';
+const isVerified = sg => !!(sg && sg.measured && !sg.weak);
 function scoreOf(signals) {
   const w = scoring().weights;
-  const measured = SIGNAL_KEYS.filter(k => signals[k] && signals[k].measured);
-  const wsum = measured.reduce((s, k) => s + (Number(w[k]) || 0), 0);
-  if (!measured.length || !wsum) return null;
-  return Math.round(measured.reduce((s, k) => s + signals[k].score * (Number(w[k]) || 0), 0) / wsum);
+  const inScore = k => signals[k] && signals[k].measured && (!weakExcluded() || !signals[k].weak);
+  let used = SIGNAL_KEYS.filter(inScore);
+  if (!used.length) used = SIGNAL_KEYS.filter(k => signals[k] && signals[k].measured);   // все сигналы слабые: балл нужен для записи, вердикт при этом «Данных мало»
+  const wsum = used.reduce((s, k) => s + (Number(w[k]) || 0), 0);
+  if (!used.length || !wsum) return null;
+  return Math.round(used.reduce((s, k) => s + signals[k].score * (Number(w[k]) || 0), 0) / wsum);
 }
-function verdictOf(score, measuredCount) {
+// Диапазон: пропущенные сигналы подставляются худшим (0) и лучшим (100) значением. Это честная ширина неопределённости,
+// а не прогноз: чем меньше подтверждённых сигналов, тем шире вилка.
+function scoreRange(signals) {
+  const w = scoring().weights;
+  const total = SIGNAL_KEYS.reduce((s, k) => s + (Number(w[k]) || 0), 0) || 1;
+  const used = SIGNAL_KEYS.filter(k => signals[k] && signals[k].measured && (!weakExcluded() || !signals[k].weak));
+  const known = used.reduce((s, k) => s + signals[k].score * (Number(w[k]) || 0), 0);
+  const unknown = SIGNAL_KEYS.filter(k => !used.includes(k)).reduce((s, k) => s + (Number(w[k]) || 0), 0);
+  return [Math.round(known / total), Math.round((known + 100 * unknown) / total)];
+}
+function confidenceOf(signals, stats, unavailable) {
+  const verified = SIGNAL_KEYS.filter(k => isVerified(signals[k]));
+  const weak = SIGNAL_KEYS.filter(k => signals[k] && signals[k].measured && signals[k].weak);
+  const missing = SIGNAL_KEYS.filter(k => !(signals[k] && signals[k].measured));
+  const degraded = Object.keys(stats || {}).filter(l => (stats[l].codes || []).some(c => c === 429 || (typeof c === 'number' && c >= 500)) && !(stats[l].items > 0));
+  return { verified_signals: verified.length, verified, weak_signals: weak, missing_signals: missing, degraded_sources: degraded, unavailable: Array.isArray(unavailable) ? unavailable : [], score_range: scoreRange(signals) };
+}
+// Вердикт зависит не только от балла: «Стоит тестировать» требует минимум четырёх подтверждённых сигналов и подтверждённой готовности платить.
+function verdictOf(score, measuredCount, signals) {
   const t = scoring().thresholds;
-  const base = score >= t.high ? 'Стоит тестировать' : score >= t.medium ? 'Спорно: нужен дешёвый эксперимент' : 'Спроса не видно';
-  return measuredCount < SIGNAL_KEYS.length ? `${base} (по неполным данным)` : base;
+  if (!signals) {
+    const base = score >= t.high ? 'Стоит тестировать' : score >= t.medium ? 'Спорно: нужен дешёвый эксперимент' : 'Спроса не видно';
+    return measuredCount < SIGNAL_KEYS.length ? `${base} (по неполным данным)` : base;
+  }
+  const verified = SIGNAL_KEYS.filter(k => isVerified(signals[k])).length;
+  if (verified < 3) return 'Данных мало для вердикта';
+  let base = score >= t.high ? 'Стоит тестировать' : score >= t.medium ? 'Спорно: нужен дешёвый эксперимент' : 'Спроса не видно';
+  if (base === 'Стоит тестировать' && (verified < 4 || !isVerified(signals.willingness_to_pay))) base = 'Спорно: нужен дешёвый эксперимент';
+  return verified < SIGNAL_KEYS.length ? `${base} (по неполным данным)` : base;
 }
 
 // ---------- анти-галлюцинации ----------
+// «Топ-10 сервисов», «подборка», «обзор» это статья, а не продукт: такое имя конкурентом не считается
+const ROUNDUP_RE = /(^|\s)(топ[\s-]?\d*|подборк|обзор|рейтинг|сервис[ыа]? из|лучш(ие|их)\s+\d*|список|гайд)/i;
 function sanitize(a, n, snippets) {
   const strictQ = Array.isArray(snippets);
   const rawIdx = arr => [...new Set((Array.isArray(arr) ? arr : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < n))];
@@ -455,7 +494,7 @@ function sanitize(a, n, snippets) {
       if (ev.length) {
         if (!quotes.length) weak = 'нет цитаты, подтверждающей вывод';
         else ev = [...new Set([...quotes.map(q => q.idx), ...ev])];
-        if (!weak && (k === 'unresolved_pain' || k === 'willingness_to_pay') && !ev.some(i => ['comment', 'post', 'forum'].includes(snippets[i] && snippets[i].kind))) weak = 'найдены только статьи, живых обсуждений нет';
+        if (!weak && (k === 'unresolved_pain' || k === 'willingness_to_pay') && !ev.some(i => ['comment', 'post', 'forum', 'review'].includes(snippets[i] && snippets[i].kind))) weak = 'найдены только статьи, живых обсуждений нет';
       }
       if (weak && score > WEAK_CAP) score = WEAK_CAP;
     }
@@ -465,7 +504,7 @@ function sanitize(a, n, snippets) {
   const list = v => (Array.isArray(v) ? v : []);
   return {
     signals,
-    competitors: list(a.competitors).map(c => ({ name: str(c.name, 100), type: c.type === 'indirect' ? 'indirect' : 'direct', positioning: str(c.positioning, 300), weakness: str(c.weakness, 300), evidence_idx: idx(c.evidence_idx) })).filter(keep).slice(0, 8),
+    competitors: list(a.competitors).filter(c => !ROUNDUP_RE.test(String((c && c.name) || ''))).map(c => ({ name: str(c.name, 100), type: c.type === 'indirect' ? 'indirect' : 'direct', positioning: str(c.positioning, 300), weakness: str(c.weakness, 300), evidence_idx: idx(c.evidence_idx) })).filter(keep).slice(0, 8),
     trends: list(a.trends).map(t => ({ trend: str(t.trend, 120), opportunity: str(t.opportunity, 300), evidence_idx: idx(t.evidence_idx) })).filter(keep).slice(0, 6),
     base_segments: list(a.base_segments).map(s => ({ name: str(s.name, 120), pain: str(s.pain, 300), habitats: list(s.habitats).slice(0, 6).map(h => str(h, 80)), offer_hypothesis: str(s.offer_hypothesis, 300), evidence_idx: idx(s.evidence_idx) })).filter(keep).slice(0, 4),
     summary: str(a.summary, 800),
@@ -559,15 +598,19 @@ async function verifySignals(brief, rep, timeoutMs) {
   rep.verified = true;
 }
 
+// фраза про то, ГДЕ обсуждают боль, не является болью: в поисковые запросы она не идёт
+const CHANNEL_RE = /(обсужда|комментар|форум|в чатах?\b|в канал|в соцсет|пишут в|в тг|телеграм|в вк\b|youtube|ютуб|reddit|реддит)/i;
 const briefText = b => `ПРОДУКТ: ${b.product_name}\nОПИСАНИЕ: ${b.description}\nКАТЕГОРИЯ: ${b.category || '—'}\nГЕО: ${geoLabel(b)}\nБОЛИ: ${b.pains.join(' | ') || '—'}`;
 function readBrief(b) {
   b = b || {};
   const name = String(b.product_name || '').trim(), desc = String(b.description || '').trim();
-  const pains = (Array.isArray(b.pains) ? b.pains : []).slice(0, 3).map(x => String(x).trim().slice(0, 200)).filter(Boolean);
+  const allPains = (Array.isArray(b.pains) ? b.pains : []).slice(0, 3).map(x => String(x).trim().slice(0, 200)).filter(Boolean);
+  const pains = allPains.filter(x => !CHANNEL_RE.test(x));
+  const channelNotes = [String(b.channel_notes || '').trim().slice(0, 300), ...allPains.filter(x => CHANNEL_RE.test(x))].filter(Boolean).join(' | ').slice(0, 300);
   if (!name || !desc) return { error: 'product_name and description required' };
   if (name.length > 120 || desc.length > 2000) return { error: 'too long' };
   const geo = GEOS.includes(b.target_geo) ? b.target_geo : (b.target_geo === 'EN' ? 'US' : 'RU');   // старые отчёты хранили EN
-  return { brief: { product_name: name, description: desc, category: String(b.category || '').slice(0, 120), target_geo: geo, target_city: geo === 'RU' && CITIES[b.target_city] ? b.target_city : '', price_model: String(b.price_model || '').slice(0, 120), pains } };
+  return { brief: { product_name: name, description: desc, category: String(b.category || '').slice(0, 120), channel_notes: channelNotes, target_geo: geo, target_city: geo === 'RU' && CITIES[b.target_city] ? b.target_city : '', price_model: String(b.price_model || '').slice(0, 120), pains } };
 }
 const noData = (res, stage, snippets, stats, extra = {}) => {
   const un = Array.isArray(extra.unavailable) ? extra.unavailable : [];
@@ -766,7 +809,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: false, reason: 'no_data', stage: 'analyze', coverage: rep.coverage, summary: rep.summary,
         message: 'Найденные следы почти не относятся к вашему продукту, поэтому оценку по ним давать нельзя. Пакет не списан.' });
     }
-    const score = scoreOf(rep.signals), verdict = verdictOf(score, measured);
+    const score = scoreOf(rep.signals), verdict = verdictOf(score, measured, rep.signals);
+    rep.confidence = confidenceOf(rep.signals, stats, unavailable);
 
     // повторная проверка дневного лимита: за время анализа мог завершиться параллельный запуск
     if (q.day && (await todayRuns(id)) >= q.day.limit) return res.status(429).json({ error: 'user_daily_limit', quota: await quota(id) });
@@ -920,4 +964,4 @@ export default async function handler(req, res) {
 }
 
 // для автотестов чистых функций
-export const _t = { quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };
+export const _t = { ROUNDUP_RE, scoreOf, scoreRange, confidenceOf, verdictOf, quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };

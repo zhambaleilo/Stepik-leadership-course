@@ -40,6 +40,18 @@
     try { return new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return ''; }
   }
 
+  function confNote(rep) {
+    var c = rep && rep.confidence;
+    if (!c || !Array.isArray(c.score_range)) return '';
+    var names = { demand: 'спрос', unresolved_pain: 'боль', willingness_to_pay: 'готовность платить', competition: 'конкуренты', audience_reach: 'доступность аудитории' };
+    var list2 = function (a) { return (a || []).map(function (k) { return names[k] || k; }).join(', '); };
+    var parts = ['Подтверждено сигналов: ' + c.verified_signals + ' из 5.'];
+    if (c.weak_signals && c.weak_signals.length) parts.push('Без подтверждающей цитаты, в итог не входят: ' + list2(c.weak_signals) + '.');
+    if (c.missing_signals && c.missing_signals.length) parts.push('Нет подтверждающих следов в найденной выборке: ' + list2(c.missing_signals) + '.');
+    if (c.degraded_sources && c.degraded_sources.length) parts.push('Источники ответили ошибкой или лимитом: ' + c.degraded_sources.join(', ') + '.');
+    if (c.score_range[0] !== c.score_range[1]) parts.push('Если неподтверждённые сигналы оказались бы худшими или лучшими, балл лежал бы между ' + c.score_range[0] + ' и ' + c.score_range[1] + '.');
+    return parts.join(' ');
+  }
   function build(run, opts) {
     opts = opts || {};
     var rep = run.report || {}, sig = rep.signals || {}, base = Array.isArray(run.signals) ? run.signals : [];
@@ -54,7 +66,9 @@
     out.push('<div class="head"><div class="score">' + esc(run.score) + '<span class="muted"> / 100</span></div>' +
       '<div><b>' + esc(run.verdict) + '</b>' + (b.description ? '<div class="muted">' + esc(b.description) + '</div>' : '') + '</div></div>');
     if (rep.summary) out.push('<p>' + esc(rep.summary) + '</p>');
-    if (cov && cov.measured_signals != null && cov.measured_signals < 5) {
+    if (rep.confidence) {
+      out.push('<div class="notice"><b>Надёжность оценки.</b> ' + esc(confNote(rep)) + '</div>');
+    } else if (cov && cov.measured_signals != null && cov.measured_signals < 5) {
       out.push('<div class="notice"><b>По неполным данным.</b> Измерено ' + esc(cov.measured_signals) + ' из 5 сигналов: непокрытые исключены из итога, балл пересчитан по измеренным.</div>');
     }
 
@@ -63,8 +77,8 @@
       var s = sig[m[0]] || {}, ok = s.measured !== false && (s.evidence_idx || []).length > 0;
       out.push('<div class="sig"><div><b>' + esc(m[1]) + '</b></div><div>' +
         '<div class="bar"><i style="width:' + (ok ? Math.max(2, s.score || 0) : 0) + '%"></i></div>' +
-        '<div>' + (ok ? '<b>' + esc(s.score) + '/100.</b> ' : '<b>Нет данных.</b> Сигнал исключён из итога. ') + esc(s.comment || '') + '</div>' +
-        (ok && s.weak ? '<div class="muted"><b>Оценка ограничена 50:</b> ' + esc(s.weak_reason || 'нет подтверждения') + '.</div>' : '') +
+        '<div>' + (ok ? '<b>' + esc(s.score) + '/100.</b> ' : '<b>Нет подтверждающих следов.</b> Это не значит, что явления нет: оно не найдено в собранной выборке. Сигнал исключён из итога. ') + esc(s.comment || '') + '</div>' +
+        (ok && s.weak ? '<div class="muted"><b>' + (rep.confidence ? 'Не входит в итог:' : 'Оценка ограничена 50:') + '</b> ' + esc(s.weak_reason || 'нет подтверждения') + '.</div>' : '') +
         (ok && s.quotes && s.quotes.length ? '<div class="muted">' + s.quotes.map(function (q) { return '«' + esc(q.quote) + '» [' + (Number(q.idx) + 1) + ']'; }).join('<br>') + '</div>' : '') +
         (ok ? '<div class="muted">' + chips(s.evidence_idx, all) + '</div>' : '') + '</div></div>');
     });
