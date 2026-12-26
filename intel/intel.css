@@ -273,3 +273,22 @@ footer.foot{max-width:1420px;margin:0 auto;padding:20px;color:var(--muted);font-
 .deep-h{margin:16px 0 4px;font-size:13px;color:var(--muted);text-transform:none}
 
 .traces li.off{opacity:.5}
+
+/* методика v2: доказанность вместо числа 0-100 */
+.evbox{flex:none;width:150px;display:grid;gap:8px}
+.evnum{display:flex;align-items:baseline;gap:6px;color:var(--tone,var(--signal))}
+.evnum b{font-family:var(--ff-mono);font-size:44px;font-weight:700;line-height:1}
+.evnum span{font-size:14px;color:var(--muted)}
+.evbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px}
+.evbar i{height:8px;border-radius:2px;background:rgba(127,127,127,.22)}
+.evbar i.on{background:var(--tone,var(--signal))}
+.evlbl{font-size:12px;color:var(--muted)}
+.cklist{list-style:none;margin:0;padding:0}
+.ck{display:flex;gap:12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.ck:first-child{border-top:none}
+.ckst{flex:none;width:92px;font-size:12.5px;font-weight:600}
+.ck.ok .ckst{color:var(--signal)} .ck.no .ckst{color:var(--coral)} .ck.na .ckst{color:var(--muted)}
+.ck.na{color:var(--muted)}
+.stchip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid currentColor}
+.stchip.ok{color:var(--signal)} .stchip.no{color:var(--coral)} .stchip.na{color:var(--muted)}
+@media(max-width:640px){.evbox{width:100%}}

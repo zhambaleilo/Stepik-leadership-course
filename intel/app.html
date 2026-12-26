@@ -70,10 +70,26 @@
           <label class="lbl micro" for="f_price" style="margin-top:12px">модель цены</label>
           <input class="field" id="f_price" maxlength="120" placeholder="подписка 490 ₽/мес (необязательно)">
 
-          <div class="micro" style="margin:16px 0 6px">боли аудитории · 1–3 фразы</div>
-          <input class="field" id="f_p1" maxlength="200" placeholder="боюсь звонить по работе" style="margin-bottom:7px">
-          <input class="field" id="f_p2" maxlength="200" placeholder="стыдно говорить на дейликах" style="margin-bottom:7px">
-          <input class="field" id="f_p3" maxlength="200" placeholder="третья боль (необязательно)">
+          <label class="lbl micro" for="f_type" style="margin-top:12px">тип идеи</label>
+          <select class="field" id="f_type">
+            <option value="digital">Цифровой продукт (приложение, сервис, курс)</option>
+            <option value="service">Онлайн-услуга</option>
+            <option value="b2b">Продукт или услуга для бизнеса</option>
+            <option value="offline">Офлайн-точка (общепит, розница)</option>
+          </select>
+          <div class="hint" id="typeHint">Офлайн-идеи это отдельная категория: нужны карты, проходимость и юнит-экономика. Отчёт покажет только онлайн-следы и не выдаст вердикт.</div>
+
+          <label class="lbl micro" for="f_alt" style="margin-top:12px">что люди делают вместо вашего продукта сегодня и сколько на это тратят</label>
+          <textarea class="field" id="f_alt" maxlength="300" rows="2" placeholder="считают в Excel; платят фрилансеру 5 000 ₽ (необязательно)"></textarea>
+
+          <div class="micro" style="margin:16px 0 6px">боли аудитории · до 6 фраз</div>
+          <div id="painsBox">
+            <input class="field" id="f_p1" maxlength="200" placeholder="боюсь звонить по работе" style="margin-bottom:7px">
+            <input class="field" id="f_p2" maxlength="200" placeholder="стыдно говорить на дейликах" style="margin-bottom:7px">
+            <input class="field" id="f_p3" maxlength="200" placeholder="третья боль (необязательно)" style="margin-bottom:7px">
+          </div>
+          <button class="btn" id="addPain" type="button" style="width:100%;justify-content:center">Добавить боль</button>
+          <div class="hint">Поиск идёт по первым трём болям, остальные нужны для проверки покрытия. Фразы о том, где боль обсуждают, сюда не пишите.</div>
 
           <button class="btn primary" id="runBtn" type="submit" style="width:100%;justify-content:center;margin-top:16px">Запустить анализ</button>
           <div class="hint" style="text-align:center">Ctrl + Enter · списывается 1 анализ из пакета</div>
@@ -87,13 +103,18 @@
           <div class="row">
             <select class="field" id="histVerdict" aria-label="Фильтр по вердикту">
               <option value="">Все вердикты</option>
-              <option value="Стоит тестировать">Стоит тестировать</option>
-              <option value="Спорно">Спорно</option>
-              <option value="Спроса не видно">Спроса не видно</option>
+              <option value="Проверять дальше">Проверять дальше</option>
+              <option value="Сначала проверить">Сначала проверить</option>
+              <option value="Пересмотреть идею">Пересмотреть идею</option>
+              <option value="Данных мало">Данных мало</option>
+              <option value="Офлайн-идея">Офлайн-идея</option>
+              <option value="Стоит тестировать">Стоит тестировать (прежняя методика)</option>
+              <option value="Спорно">Спорно (прежняя методика)</option>
+              <option value="Спроса не видно">Спроса не видно (прежняя методика)</option>
             </select>
             <select class="field" id="histSort" aria-label="Сортировка">
               <option value="date">Сначала новые</option>
-              <option value="score">По баллу ↓</option>
+              <option value="score">По доказанности ↓</option>
               <option value="name">По названию</option>
             </select>
           </div>

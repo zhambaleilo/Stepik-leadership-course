@@ -309,8 +309,8 @@ function validatePlan(p) {
 }
 function fallbackPlan(brief) {
   return validatePlan({
-    queries: brief.pains.length ? brief.pains : [brief.product_name],
-    ru_queries: brief.pains.length ? brief.pains : [brief.product_name],
+    queries: brief.pains.length ? brief.pains.slice(0, 3) : [brief.product_name],
+    ru_queries: brief.pains.length ? brief.pains.slice(0, 3) : [brief.product_name],
     subreddits: [],
     hn_queries: [brief.category || brief.product_name],
     video_queries: [brief.target_geo === 'RU' ? brief.product_name : (brief.category || brief.product_name)]
@@ -518,6 +518,83 @@ function citedUnique(rep) {
   return set.size;
 }
 
+// ---------- чек-лист доказательств и вердикт (методика v2) ----------
+// Вместо числа 0-100 по мнению модели: проверяемые пункты. Каждый пункт код считает сам по найденным следам и проверенным цитатам.
+const LIVE_KINDS = ['comment', 'post', 'forum', 'review'];
+const PRICE_RE = /\d[\d\s\u00a0.,]*\s?(₽|руб|р\.|\$|€|usd|eur)|(₽|\$|€)\s?\d/i;
+const SIG_NAME = { demand: 'спрос', unresolved_pain: 'боль', willingness_to_pay: 'готовность платить', competition: 'конкуренты', audience_reach: 'доступность аудитории' };
+const SIG_AGAINST = { demand: 'спрос слабый', unresolved_pain: 'боль выражена слабо' };
+function hostOf(link) { try { return new URL(link).hostname.replace(/^www\./, ''); } catch (_) { return ''; } }
+function hostsOf(idxs, snippets, liveOnly) {
+  const set = new Set();
+  idxs.forEach(i => { const sn = snippets[i]; if (!sn || (liveOnly && !LIVE_KINDS.includes(sn.kind))) return; const h = hostOf(sn.link) || sn.source; if (h) set.add(h); });
+  return set.size;
+}
+// Для офлайн-идей готовность платить и доступность аудитории из интернета не измерить: нужны юнит-экономика, карты и проходимость.
+const isNa = (k, brief) => !!brief && brief.idea_type === 'offline' && (k === 'willingness_to_pay' || k === 'audience_reach');
+function decorateSignals(rep, brief) {
+  for (const k of SIGNAL_KEYS) {
+    const sg = rep.signals[k];
+    sg.state = isNa(k, brief) ? 'na' : isVerified(sg) ? 'confirmed' : 'not_found';
+    sg.direction = sg.state === 'confirmed' ? (sg.score >= 60 ? 'for' : sg.score <= 40 ? 'against' : 'unclear') : null;
+  }
+}
+function evidenceOf(rep, snippets, brief) {
+  const sg = rep.signals, items = [];
+  const add = (signal, label, ok) => items.push({ signal, label, state: isNa(signal, brief) ? 'na' : ok ? 'ok' : 'no' });
+  const liveQuotes = k => (sg[k].quotes || []).filter(q => LIVE_KINDS.includes(snippets[q.idx] && snippets[q.idx].kind));
+  add('demand', 'Следы спроса найдены минимум на двух независимых сайтах', hostsOf(sg.demand.evidence_idx, snippets, false) >= 2);
+  add('demand', 'Спрос подтверждён дословной цитатой', (sg.demand.quotes || []).length > 0);
+  add('unresolved_pain', 'Боль названа живым человеком: комментарий, пост, форум или отзыв', liveQuotes('unresolved_pain').length > 0);
+  add('unresolved_pain', 'Боль подтверждена минимум двумя независимыми сайтами среди живых голосов', hostsOf(sg.unresolved_pain.evidence_idx, snippets, true) >= 2);
+  add('willingness_to_pay', 'Найдена цена или тариф аналога', sg.willingness_to_pay.evidence_idx.some(i => snippets[i] && PRICE_RE.test(`${snippets[i].title} ${snippets[i].snippet}`)));
+  add('willingness_to_pay', 'Готовность платить подтверждена дословной цитатой', (sg.willingness_to_pay.quotes || []).length > 0);
+  add('competition', 'Названо минимум два конкурента со ссылками', rep.competitors.length >= 2);
+  add('competition', 'У конкурентов названо слабое место', rep.competitors.some(c => c.weakness));
+  add('audience_reach', 'Названы места, где собирается аудитория, со ссылками', isVerified(sg.audience_reach));
+  const cited = new Set();
+  SIGNAL_KEYS.forEach(k => sg[k].evidence_idx.forEach(i => cited.add(i)));
+  [rep.competitors, rep.trends, rep.base_segments].forEach(arr => arr.forEach(x => x.evidence_idx.forEach(i => cited.add(i))));
+  add('sources', 'Использованные следы получены минимум из трёх разных источников поиска', new Set([...cited].map(i => snippets[i] && snippets[i].source).filter(Boolean)).size >= 3);
+  const counted = items.filter(x => x.state !== 'na');
+  return { version: 2, passed: counted.filter(x => x.state === 'ok').length, total: counted.length, items };
+}
+// Вердикт - следующий шаг, а не оценка успешности. Критичные гипотезы: спрос, боль, готовность платить.
+function nextStepVerdict(rep, brief) {
+  if (brief.idea_type === 'offline') return 'Офлайн-идея: вердикт не выдаётся';
+  const sg = rep.signals;
+  const confirmed = SIGNAL_KEYS.filter(k => sg[k].state === 'confirmed');
+  if (confirmed.length < 3) return 'Данных мало для вердикта';
+  const against = ['demand', 'unresolved_pain'].filter(k => sg[k].state === 'confirmed' && sg[k].direction === 'against');
+  if (against.length) return `Пересмотреть идею: ${SIG_AGAINST[against[0]]}`;
+  const shaky = ['willingness_to_pay', 'unresolved_pain', 'demand'].filter(k => !(sg[k].state === 'confirmed' && sg[k].direction !== 'against'));
+  if (shaky.length) return `Сначала проверить: ${SIG_NAME[shaky[0]]}`;
+  return rep.evidence.passed / rep.evidence.total >= 0.7 ? 'Проверять дальше: запустите дешёвый эксперимент' : 'Проверять дальше, но усилить доказательства';
+}
+// Краткий итог строится только по подтверждённым сигналам: текст модели мог утверждать то, чего цитаты не подтверждают.
+function summaryOf(rep) {
+  const sg = rep.signals, name = k => SIG_NAME[k][0].toUpperCase() + SIG_NAME[k].slice(1);
+  const ok = SIGNAL_KEYS.filter(k => sg[k].state === 'confirmed');
+  const no = SIGNAL_KEYS.filter(k => sg[k].state === 'not_found');
+  const na = SIGNAL_KEYS.filter(k => sg[k].state === 'na');
+  const parts = [];
+  if (ok.length) parts.push('Подтверждено: ' + ok.map(k => `${name(k)} (${{ for: 'за', against: 'против', unclear: 'неясно' }[sg[k].direction]}): ${sg[k].comment}`).join(' '));
+  else parts.push('Подтверждающих следов по сигналам не найдено.');
+  if (no.length) parts.push('Не подтверждено: ' + no.map(k => SIG_NAME[k]).join(', ') + '.');
+  if (na.length) parts.push('Не применимо для этого типа идеи: ' + na.map(k => SIG_NAME[k]).join(', ') + '.');
+  return parts.join(' ').slice(0, 1800);
+}
+function finalizeReport(rep, snippets, brief) {
+  rep.version = 2;
+  rep.idea_type = brief.idea_type || 'digital';
+  rep.summary_model = rep.summary;
+  decorateSignals(rep, brief);
+  rep.evidence = evidenceOf(rep, snippets, brief);
+  rep.verdict_note = nextStepVerdict(rep, brief);
+  rep.summary = summaryOf(rep);
+  return rep.verdict_note;
+}
+
 // ---------- квота ----------
 // Дневной лимит на код. Сутки считаются по Москве (UTC+3, переводов часов нет). 0 в переменной окружения — без лимита.
 function envLimit(name, dflt) {
@@ -600,17 +677,19 @@ async function verifySignals(brief, rep, timeoutMs) {
 
 // фраза про то, ГДЕ обсуждают боль, не является болью: в поисковые запросы она не идёт
 const CHANNEL_RE = /(обсужда|комментар|форум|в чатах?\b|в канал|в соцсет|пишут в|в тг|телеграм|в вк\b|youtube|ютуб|reddit|реддит)/i;
-const briefText = b => `ПРОДУКТ: ${b.product_name}\nОПИСАНИЕ: ${b.description}\nКАТЕГОРИЯ: ${b.category || '—'}\nГЕО: ${geoLabel(b)}\nБОЛИ: ${b.pains.join(' | ') || '—'}`;
+const IDEA_TYPES = ['digital', 'service', 'b2b', 'offline'];
+const IDEA_TYPE_LABEL = { digital: 'цифровой продукт', service: 'онлайн-услуга', b2b: 'продукт или услуга для бизнеса', offline: 'офлайн-точка (общепит, розница)' };
+const briefText = b => `ПРОДУКТ: ${b.product_name}\nОПИСАНИЕ: ${b.description}\nКАТЕГОРИЯ: ${b.category || '—'}\nТИП ИДЕИ: ${IDEA_TYPE_LABEL[b.idea_type] || IDEA_TYPE_LABEL.digital}\nЧТО ДЕЛАЮТ СЕЙЧАС ВМЕСТО ПРОДУКТА: ${b.alternatives || '—'}\nГЕО: ${geoLabel(b)}\nБОЛИ: ${b.pains.join(' | ') || '—'}`;
 function readBrief(b) {
   b = b || {};
   const name = String(b.product_name || '').trim(), desc = String(b.description || '').trim();
-  const allPains = (Array.isArray(b.pains) ? b.pains : []).slice(0, 3).map(x => String(x).trim().slice(0, 200)).filter(Boolean);
+  const allPains = (Array.isArray(b.pains) ? b.pains : []).slice(0, 6).map(x => String(x).trim().slice(0, 200)).filter(Boolean);
   const pains = allPains.filter(x => !CHANNEL_RE.test(x));
   const channelNotes = [String(b.channel_notes || '').trim().slice(0, 300), ...allPains.filter(x => CHANNEL_RE.test(x))].filter(Boolean).join(' | ').slice(0, 300);
   if (!name || !desc) return { error: 'product_name and description required' };
   if (name.length > 120 || desc.length > 2000) return { error: 'too long' };
   const geo = GEOS.includes(b.target_geo) ? b.target_geo : (b.target_geo === 'EN' ? 'US' : 'RU');   // старые отчёты хранили EN
-  return { brief: { product_name: name, description: desc, category: String(b.category || '').slice(0, 120), channel_notes: channelNotes, target_geo: geo, target_city: geo === 'RU' && CITIES[b.target_city] ? b.target_city : '', price_model: String(b.price_model || '').slice(0, 120), pains } };
+  return { brief: { product_name: name, description: desc, category: String(b.category || '').slice(0, 120), channel_notes: channelNotes, idea_type: IDEA_TYPES.includes(b.idea_type) ? b.idea_type : 'digital', alternatives: String(b.alternatives || '').trim().slice(0, 300), target_geo: geo, target_city: geo === 'RU' && CITIES[b.target_city] ? b.target_city : '', price_model: String(b.price_model || '').slice(0, 120), pains } };
 }
 const noData = (res, stage, snippets, stats, extra = {}) => {
   const un = Array.isArray(extra.unavailable) ? extra.unavailable : [];
@@ -735,8 +814,8 @@ export default async function handler(req, res) {
       const [q1, dq1] = await Promise.all([quota(id), deepQuota(id)]);
       return res.status(200).json({ run: rows[0], quota: q1, deep: dq1 });
     }
-    const r = await fetch(`${url}/rest/v1/intel_runs?access_id=eq.${id}&select=id,brief,score,verdict,created_at&order=created_at.desc&limit=20`, { headers: h });
-    const items = ((await r.json()) || []).map(x => ({ id: x.id, product: (x.brief && x.brief.product_name) || '—', score: x.score, verdict: x.verdict, created_at: x.created_at }));
+    const r = await fetch(`${url}/rest/v1/intel_runs?access_id=eq.${id}&select=id,brief,score,verdict,created_at,evidence:report->evidence&order=created_at.desc&limit=20`, { headers: h });
+    const items = ((await r.json()) || []).map(x => ({ id: x.id, product: (x.brief && x.brief.product_name) || '—', score: x.score, verdict: x.verdict, created_at: x.created_at, evidence: x.evidence && x.evidence.total ? { passed: x.evidence.passed, total: x.evidence.total } : null }));
     const [q2, dq2] = await Promise.all([quota(id), deepQuota(id)]);
     return res.status(200).json({ items, quota: q2, deep: dq2 });
   }
@@ -809,8 +888,9 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: false, reason: 'no_data', stage: 'analyze', coverage: rep.coverage, summary: rep.summary,
         message: 'Найденные следы почти не относятся к вашему продукту, поэтому оценку по ним давать нельзя. Пакет не списан.' });
     }
-    const score = scoreOf(rep.signals), verdict = verdictOf(score, measured, rep.signals);
+    const score = scoreOf(rep.signals);   // прежний взвешенный балл остаётся в базе для совместимости, в отчёте v2 не показывается
     rep.confidence = confidenceOf(rep.signals, stats, unavailable);
+    const verdict = finalizeReport(rep, snippets, brief);
 
     // повторная проверка дневного лимита: за время анализа мог завершиться параллельный запуск
     if (q.day && (await todayRuns(id)) >= q.day.limit) return res.status(429).json({ error: 'user_daily_limit', quota: await quota(id) });
@@ -964,4 +1044,4 @@ export default async function handler(req, res) {
 }
 
 // для автотестов чистых функций
-export const _t = { ROUNDUP_RE, scoreOf, scoreRange, confidenceOf, verdictOf, quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };
+export const _t = { decorateSignals, evidenceOf, nextStepVerdict, summaryOf, finalizeReport, hostOf, PRICE_RE, ROUNDUP_RE, scoreOf, scoreRange, confidenceOf, verdictOf, quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };

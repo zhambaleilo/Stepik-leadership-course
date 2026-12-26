@@ -49,7 +49,7 @@
     if (c.weak_signals && c.weak_signals.length) parts.push('Без подтверждающей цитаты, в итог не входят: ' + list2(c.weak_signals) + '.');
     if (c.missing_signals && c.missing_signals.length) parts.push('Нет подтверждающих следов в найденной выборке: ' + list2(c.missing_signals) + '.');
     if (c.degraded_sources && c.degraded_sources.length) parts.push('Источники ответили ошибкой или лимитом: ' + c.degraded_sources.join(', ') + '.');
-    if (c.score_range[0] !== c.score_range[1]) parts.push('Если неподтверждённые сигналы оказались бы худшими или лучшими, балл лежал бы между ' + c.score_range[0] + ' и ' + c.score_range[1] + '.');
+    if (rep.version !== 2 && c.score_range[0] !== c.score_range[1]) parts.push('Если неподтверждённые сигналы оказались бы худшими или лучшими, балл лежал бы между ' + c.score_range[0] + ' и ' + c.score_range[1] + '.');
     return parts.join(' ');
   }
   function build(run, opts) {
@@ -63,7 +63,8 @@
     out.push('<h1>' + esc(b.product_name || 'Market Intel') + '</h1>');
     out.push('<p class="muted">' + esc([opts.geo, b.category, dateStr(run.created_at)].filter(Boolean).join(' · ')) + '</p>');
     if (opts.demo) out.push('<div class="notice"><b>Демо-отчёт.</b> Продукт и следы вымышлены для показа интерфейса.</div>');
-    out.push('<div class="head"><div class="score">' + esc(run.score) + '<span class="muted"> / 100</span></div>' +
+    var v2 = rep.version === 2 && rep.evidence;
+    out.push('<div class="head"><div class="score">' + (v2 ? esc(rep.evidence.passed) + '<span class="muted"> из ' + esc(rep.evidence.total) + '</span>' : esc(run.score) + '<span class="muted"> / 100</span>') + '</div>' +
       '<div><b>' + esc(run.verdict) + '</b>' + (b.description ? '<div class="muted">' + esc(b.description) + '</div>' : '') + '</div></div>');
     if (rep.summary) out.push('<p>' + esc(rep.summary) + '</p>');
     if (rep.confidence) {
@@ -72,9 +73,27 @@
       out.push('<div class="notice"><b>По неполным данным.</b> Измерено ' + esc(cov.measured_signals) + ' из 5 сигналов: непокрытые исключены из итога, балл пересчитан по измеренным.</div>');
     }
 
+    if (v2) {
+      out.push('<h2>Что доказано</h2><p class="muted">Каждый пункт проверяется кодом по найденным следам и дословным цитатам, а не оценкой модели.</p>');
+      (rep.evidence.items || []).forEach(function (it) {
+        out.push('<div class="sig"><div><b>' + (it.state === 'ok' ? 'есть' : it.state === 'na' ? 'не применимо' : 'нет') + '</b></div><div>' + esc(it.label) + '</div></div>');
+      });
+    }
     out.push('<h2>Сигналы</h2>');
     SIGNALS.forEach(function (m) {
       var s = sig[m[0]] || {}, ok = s.measured !== false && (s.evidence_idx || []).length > 0;
+      if (v2) {
+        var st = s.state || (ok ? 'confirmed' : 'not_found'), dir = { for: 'за', against: 'против', unclear: 'неясно' };
+        var body = st === 'confirmed'
+          ? '<b>Подтверждено · ' + esc(dir[s.direction] || 'неясно') + '.</b> ' + esc(s.comment || '') +
+            (s.quotes && s.quotes.length ? '<div class="muted">' + s.quotes.map(function (q) { return '«' + esc(q.quote) + '» [' + (Number(q.idx) + 1) + ']'; }).join('<br>') + '</div>' : '') +
+            '<div class="muted">' + chips(s.evidence_idx, all) + '</div>'
+          : st === 'na'
+            ? '<b>Не применимо</b> для этого типа идеи: нужны юнит-экономика, карты и проходимость.'
+            : '<b>Не найдено.</b> ' + esc(s.weak_reason ? s.weak_reason[0].toUpperCase() + s.weak_reason.slice(1) + '. ' : 'Подтверждающих следов в собранной выборке нет. ') + 'Это не значит, что явления нет: оно не доказано найденным.';
+        out.push('<div class="sig"><div><b>' + esc(m[1]) + '</b></div><div>' + body + '</div></div>');
+        return;
+      }
       out.push('<div class="sig"><div><b>' + esc(m[1]) + '</b></div><div>' +
         '<div class="bar"><i style="width:' + (ok ? Math.max(2, s.score || 0) : 0) + '%"></i></div>' +
         '<div>' + (ok ? '<b>' + esc(s.score) + '/100.</b> ' : '<b>Нет подтверждающих следов.</b> Это не значит, что явления нет: оно не найдено в собранной выборке. Сигнал исключён из итога. ') + esc(s.comment || '') + '</div>' +
