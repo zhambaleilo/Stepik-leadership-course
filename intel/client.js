@@ -726,7 +726,7 @@
     w.document.close();
     w.focus();
     setTimeout(function () { try { w.print(); } catch (e) {} }, 500);
-    toast('В окне печати выберите «Сохранить как PDF». Ссылки в файле останутся кликабельными.', 'info');
+    toast('В окне печати выберите принтер «Сохранить как PDF» (Chrome, Edge). «Microsoft Print to PDF» теряет ссылки, поэтому адреса источников ещё и напечатаны текстом.', 'info');
   }
   async function copySummary() {
     if (!state.current) return;
