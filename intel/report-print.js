@@ -24,6 +24,7 @@
     '.notice{background:#fff6e0;border:1px solid #e8c36a;border-radius:6pt;padding:6pt 10pt;margin:8pt 0;font-size:10pt}' +
     '.q{border-left:3px solid #c5d0d5;padding-left:8pt;color:#33484f;margin:4pt 0}' +
     '.tr li{margin:5pt 0;break-inside:avoid}.tr small{display:block;color:#4d6a70}' +
+    '.url{display:block;color:#4d6a70;font-size:8.5pt;word-break:break-all}.noprint{background:#fff4d6;border:1px solid #e0c36a;border-radius:6pt;padding:8pt 10pt;margin:0 0 12pt;font-size:10.5pt}@media print{.noprint{display:none}}' +
     '.foot{margin-top:22pt;padding-top:6pt;border-top:1px solid #c5d0d5;font-size:9pt;color:#4d6a70}';
 
   function chips(idx, all) {
@@ -169,19 +170,19 @@
     out.push('<h2>Найденные следы (' + base.length + ')</h2><ul class="tr">' + base.map(function (s, i) {
       var u = url(s.link);
       return '<li><b>[' + (i + 1) + ']</b> ' + (u ? '<a href="' + esc(u) + '">' + esc(s.title) + '</a>' : esc(s.title)) +
-        '<small>' + esc(s.source) + '</small>' + (s.snippet ? '<small>' + esc(s.snippet) + '</small>' : '') + '</li>';
+        '<small>' + esc(s.source) + '</small>' + (s.snippet ? '<small>' + esc(s.snippet) + '</small>' : '') + (u ? '<span class="url">' + esc(u) + '</span>' : '') + '</li>';
     }).join('') + '</ul>');
     if (deep && (deep.traces || []).length) {
       out.push('<h2>Следы разбора (' + deep.traces.length + ')</h2><ul class="tr">' + deep.traces.map(function (s) {
         var u = url(s.link);
         return '<li><b>[' + (s.idx + 1) + ']</b> ' + (u ? '<a href="' + esc(u) + '">' + esc(s.title) + '</a>' : esc(s.title)) +
-          '<small>' + esc(s.source) + (s.competitor ? ' · о конкуренте ' + esc(s.competitor) : '') + '</small>' + (s.snippet ? '<small>' + esc(s.snippet) + '</small>' : '') + '</li>';
+          '<small>' + esc(s.source) + (s.competitor ? ' · о конкуренте ' + esc(s.competitor) : '') + '</small>' + (s.snippet ? '<small>' + esc(s.snippet) + '</small>' : '') + (u ? '<span class="url">' + esc(u) + '</span>' : '') + '</li>';
       }).join('') + '</ul>');
     }
     out.push('<div class="foot">Market Intel, my-pro-skills.ru/intel. Нет следов — нет вывода: каждый вывод в отчёте ссылается на найденный источник.</div>');
 
     return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Market Intel — ' + esc(b.product_name || 'отчёт') + '</title>' +
-      '<meta name="viewport" content="width=device-width,initial-scale=1"><style>' + CSS + '</style></head><body>' + out.join('\n') + '</body></html>';
+      '<meta name="viewport" content="width=device-width,initial-scale=1"><style>' + CSS + '</style></head><body><div class="noprint"><b>Как сохранить с кликабельными ссылками.</b> В окне печати выберите принтер «Сохранить как PDF» (Chrome, Edge), а не «Microsoft Print to PDF»: он теряет ссылки. Это сообщение в файл не попадёт. Полные адреса источников напечатаны текстом и в нижнем списке.</div>' + out.join('\n') + '</body></html>';
   }
 
   root.IntelReport = { build: build };
