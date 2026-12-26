@@ -168,19 +168,32 @@
     ];
     return {
       id: 'demo', created_at: new Date().toISOString(), score: 74,
-      verdict: 'Стоит тестировать (по неполным данным)',
+      verdict: 'Сначала проверить: готовность платить',
       brief: { product_name: 'Сменка', description: 'Личный трекер смен и переработок для медсестёр: считает часы, напоминает об отдыхе между сменами, выгружает отчёт для бухгалтерии.', category: 'health / workforce', target_geo: 'RU', price_model: 'подписка 290 ₽/мес', pains: ['опять поставили двойную смену без спроса', 'не могу посчитать переработки за месяц'] },
       signals: sn,
       report: {
+        version: 2, idea_type: 'digital',
+        evidence: { version: 2, passed: 7, total: 10, items: [
+          { signal: 'demand', label: 'Следы спроса найдены минимум на двух независимых сайтах', state: 'ok' },
+          { signal: 'demand', label: 'Спрос подтверждён дословной цитатой', state: 'ok' },
+          { signal: 'unresolved_pain', label: 'Боль названа живым человеком: комментарий, пост, форум или отзыв', state: 'ok' },
+          { signal: 'unresolved_pain', label: 'Боль подтверждена минимум двумя независимыми сайтами среди живых голосов', state: 'ok' },
+          { signal: 'willingness_to_pay', label: 'Найдена цена или тариф аналога', state: 'no' },
+          { signal: 'willingness_to_pay', label: 'Готовность платить подтверждена дословной цитатой', state: 'no' },
+          { signal: 'competition', label: 'Названо минимум два конкурента со ссылками', state: 'ok' },
+          { signal: 'competition', label: 'У конкурентов названо слабое место', state: 'ok' },
+          { signal: 'audience_reach', label: 'Названы места, где собирается аудитория, со ссылками', state: 'ok' },
+          { signal: 'sources', label: 'Использованные следы получены минимум из трёх разных источников поиска', state: 'no' }
+        ] },
         summary: 'Боль подтверждается прямыми обсуждениями: график меняют без согласования, а переработки нечем доказать. Существующие инструменты закрывают задачи администрации, а не сотрудника — это оставляет нишу личного учёта. Готовность платить по найденным следам оценить нельзя, поэтому сигнал исключён из итога.',
-        confidence: { verified_signals: 3, verified: ['demand','competition','audience_reach'], weak_signals: ['unresolved_pain'], missing_signals: ['willingness_to_pay'], degraded_sources: ['yandex:reviews'], unavailable: [], score_range: [41, 71] },
+        confidence: { verified_signals: 4, verified: ['demand','unresolved_pain','competition','audience_reach'], weak_signals: [], missing_signals: ['willingness_to_pay'], degraded_sources: ['yandex:reviews'], unavailable: [], score_range: [41, 71] },
         coverage: { snippets: 6, sources: ['reddit', 'hn'], measured_signals: 4, cited_unique: 6, stats: { 'reddit:all': { requests: 2, items: 4, codes: [200] }, 'reddit:r/nursing': { requests: 1, items: 1, codes: [200] }, 'hn': { requests: 1, items: 1, codes: [200] } } },
         signals: {
-          demand: { score: 72, measured: true, evidence_idx: [0, 1], comment: 'Люди регулярно заводят обсуждения про график и учёт часов, ищут инструменты и описывают самодельные решения в заметках.' },
-          unresolved_pain: { score: 81, measured: true, evidence_idx: [1, 2], comment: 'Прямые свидетельства провала текущих решений: переработки не подтвердить, планировщики не учитывают ночные смены и отдых.' },
-          willingness_to_pay: { score: 0, measured: false, evidence_idx: [], comment: 'В найденных следах нет разговоров о цене личных трекеров и жалоб на платные тарифы. Сигнал не измерен и исключён из итога.' },
-          competition: { score: 58, measured: true, evidence_idx: [3, 4], comment: 'Прямые конкуренты — общие календари и таблицы. Специализированные продукты продаются клиникам, личный сегмент занят слабо.' },
-          audience_reach: { score: 88, measured: true, evidence_idx: [0, 5], comment: 'Аудитория сконцентрирована в одном крупном сообществе, темы про график стабильно в топе — канал дистрибуции очевиден.' }
+          demand: { score: 72, state: 'confirmed', direction: 'for', measured: true, evidence_idx: [0, 1], comment: 'Люди регулярно заводят обсуждения про график и учёт часов, ищут инструменты и описывают самодельные решения в заметках.' },
+          unresolved_pain: { score: 81, state: 'confirmed', direction: 'for', measured: true, evidence_idx: [1, 2], comment: 'Прямые свидетельства провала текущих решений: переработки не подтвердить, планировщики не учитывают ночные смены и отдых.' },
+          willingness_to_pay: { score: 0, state: 'not_found', direction: null, measured: false, evidence_idx: [], comment: 'В найденных следах нет разговоров о цене личных трекеров и жалоб на платные тарифы. Сигнал не измерен и исключён из итога.' },
+          competition: { score: 58, state: 'confirmed', direction: 'unclear', measured: true, evidence_idx: [3, 4], comment: 'Прямые конкуренты — общие календари и таблицы. Специализированные продукты продаются клиникам, личный сегмент занят слабо.' },
+          audience_reach: { score: 88, state: 'confirmed', direction: 'for', measured: true, evidence_idx: [0, 5], comment: 'Аудитория сконцентрирована в одном крупном сообществе, темы про график стабильно в топе — канал дистрибуции очевиден.' }
         },
         competitors: [
           { name: 'Общие календари и таблицы', type: 'indirect', positioning: 'Бесплатно, гибко, уже установлены', weakness: 'Нет правил ночных смен и отдыха, часы приходится сводить вручную', evidence_idx: [3] },
@@ -320,14 +333,45 @@
     if (c.weak_signals && c.weak_signals.length) parts.push('Без подтверждающей цитаты, в итог не входят: ' + list(c.weak_signals) + '.');
     if (c.missing_signals && c.missing_signals.length) parts.push('Нет подтверждающих следов в найденной выборке: ' + list(c.missing_signals) + '.');
     if (c.degraded_sources && c.degraded_sources.length) parts.push('Источники ответили ошибкой или лимитом: ' + c.degraded_sources.join(', ') + '.');
-    if (c.score_range[0] !== c.score_range[1]) parts.push('Если неподтверждённые сигналы оказались бы худшими или лучшими, балл лежал бы между ' + c.score_range[0] + ' и ' + c.score_range[1] + '.');
+    if (rep.version !== 2 && c.score_range[0] !== c.score_range[1]) parts.push('Если неподтверждённые сигналы оказались бы худшими или лучшими, балл лежал бы между ' + c.score_range[0] + ' и ' + c.score_range[1] + '.');
     return parts.join(' ');
+  }
+  var DIR_TXT = { for: 'за', against: 'против', unclear: 'неясно' };
+  function stRank(s) { s = s || {}; return s.state === 'confirmed' ? 0 : s.state === 'not_found' ? 1 : 2; }
+  function evMeter(ev) {
+    var cells = '';
+    for (var i = 0; i < ev.total; i++) cells += '<i class="' + (i < ev.passed ? 'on' : '') + '"></i>';
+    return '<div class="evbox" role="img" aria-label="Доказано ' + ev.passed + ' из ' + ev.total + ' пунктов"><div class="evnum"><b>' + esc(ev.passed) + '</b><span>из ' + esc(ev.total) + '</span></div>' +
+      '<div class="evbar">' + cells + '</div><div class="evlbl">доказано пунктов</div></div>';
+  }
+  function checklistCard(ev) {
+    var rows = (ev.items || []).map(function (it) {
+      var lab = it.state === 'ok' ? 'есть' : it.state === 'na' ? 'не применимо' : 'нет';
+      return '<li class="ck ' + it.state + '"><span class="ckst">' + lab + '</span><span>' + esc(it.label) + '</span></li>';
+    }).join('');
+    return '<section class="card"><h3>Что доказано</h3><p class="dim" style="font-size:13px;margin-bottom:8px">Каждый пункт проверяется кодом по найденным следам и дословным цитатам, а не оценкой модели. Нет пункта, значит нет ссылки, которая его подтверждает.</p><ul class="cklist">' + rows + '</ul></section>';
+  }
+  function sigV2(m, s, sn) {
+    var st = s.state || ((s.measured !== false && (s.evidence_idx || []).length) ? 'confirmed' : 'not_found');
+    var head = '<div><div class="name"><span class="swatch" style="background:' + m[3] + '"></span>' + esc(m[1]) + '</div><div class="hint">' + esc(m[2]) + '</div></div>';
+    var body;
+    if (st === 'confirmed') {
+      body = '<span class="stchip ok">подтверждено · ' + esc(DIR_TXT[s.direction] || 'неясно') + '</span><p style="font-size:13.5px;margin-top:6px">' + esc(s.comment || '') + '</p>' +
+        (s.quotes && s.quotes.length ? '<div class="dim" style="font-size:12.5px;margin-top:6px">' + s.quotes.map(function (q) { return '«' + esc(q.quote) + '» [' + (Number(q.idx) + 1) + ']'; }).join('<br>') + '</div>' : '');
+    } else if (st === 'na') {
+      body = '<span class="stchip na">не применимо</span><p style="font-size:13.5px;margin-top:6px" class="dim">Для этого типа идеи сигнал из открытых источников не измеряется: нужны юнит-экономика, карты и проходимость.</p>';
+    } else {
+      body = '<span class="stchip no">не найдено</span><p style="font-size:13.5px;margin-top:6px" class="dim">' + esc(s.weak_reason ? s.weak_reason[0].toUpperCase() + s.weak_reason.slice(1) + '. ' : 'Подтверждающих следов в собранной выборке нет. ') +
+        'Это не значит, что явления нет: оно не доказано найденным.' + (s.comment && s.measured ? ' Предположение модели без подтверждения: ' + esc(s.comment) : '') + '</p>';
+    }
+    return '<div class="sig' + (st === 'confirmed' ? '' : ' no') + '">' + head + '<div>' + body + (st === 'confirmed' ? '<div>' + evChips(s.evidence_idx, sn || []) + '</div>' : '') + '</div></div>';
   }
   function renderReport(run) {
     state.current = run;
     $('exportBtn').disabled = false; $('copyBtn').disabled = false; $('pdfBtn').disabled = false;
     var rep = run.report || {}, sig = rep.signals || {}, sn = Array.isArray(run.signals) ? run.signals : [], cov = rep.coverage;
-    var tone = run.score >= 70 ? 'high' : run.score >= 45 ? 'mid' : 'low';
+    var v2 = rep.version === 2 && rep.evidence;
+    var tone = v2 ? (/^Проверять/.test(run.verdict) ? 'high' : /^Пересмотреть/.test(run.verdict) ? 'low' : 'mid') : (run.score >= 70 ? 'high' : run.score >= 45 ? 'mid' : 'low');
     var partial = cov && cov.measured_signals != null && cov.measured_signals < 5;
 
     var cited = new Set();
@@ -337,13 +381,14 @@
     });
 
     var order = SIGNALS.slice();
-    if (prefs.sigsort === 'score') order.sort(function (a, b) { return ((sig[b[0]] || {}).score || 0) - ((sig[a[0]] || {}).score || 0); });
+    if (prefs.sigsort === 'score') order.sort(function (a, b) { return v2 ? (stRank(sig[a[0]]) - stRank(sig[b[0]])) : (((sig[b[0]] || {}).score || 0) - ((sig[a[0]] || {}).score || 0)); });
     if (prefs.sigsort === 'name') order.sort(function (a, b) { return a[1].localeCompare(b[1], 'ru'); });
 
     var sigHtml = order.map(function (m) {
       var s = sig[m[0]] || {};
       var ok = s.measured !== false && (s.evidence_idx || []).length > 0;
       if (!ok && !prefs.unmeasured) return '';
+      if (v2) return sigV2(m, s, sn);
       return '<div class="sig' + (ok ? '' : ' no') + '">' +
         '<div><div class="name"><span class="swatch" style="background:' + m[3] + '"></span>' + esc(m[1]) + '</div>' +
         '<div class="hint">' + esc(m[2]) + '</div>' +
@@ -391,17 +436,19 @@
     $('result').innerHTML =
       (state.demo ? '<div class="notice demo" style="margin-bottom:14px"><b>Демо-отчёт.</b> Продукт и следы вымышлены, чтобы показать интерфейс. Реальный анализ запускается формой слева и опирается только на найденные источники.</div>' : '') +
       '<section class="card verdict-card tone-' + tone + '"><div class="verdict">' +
+      (v2 ? evMeter(rep.evidence) :
       '<div class="dial"><svg width="132" height="132" viewBox="0 0 120 120">' +
       '<circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.09)" stroke-width="9"></circle>' +
       '<circle cx="60" cy="60" r="52" fill="none" stroke="var(--tone)" stroke-width="9" stroke-linecap="round" ' +
       'stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - Math.max(0, Math.min(100, run.score)) / 100)).toFixed(1) + '"></circle>' +
-      '</svg><div class="val"><b>' + esc(run.score) + '</b><small>ИЗ 100</small></div></div>' +
+      '</svg><div class="val"><b>' + esc(run.score) + '</b><small>ИЗ 100</small></div></div>') +
       '<div style="min-width:240px;flex:1"><div class="micro">вердикт</div><h2 style="margin:6px 0 8px">' + esc(run.verdict) + '</h2>' +
       '<p class="dim" style="font-size:13.5px">' + esc((run.brief && run.brief.product_name) || '') + ' · ' + esc(fmtDate(run.created_at)) +
       (run.brief && run.brief.category ? ' · ' + esc(run.brief.category) : '') + (geoLabel(run.brief) ? ' · ' + esc(geoLabel(run.brief)) : '') + '</p>' +
       (rep.summary ? '<p style="margin-top:12px">' + esc(rep.summary) + '</p>' : '') + '</div></div>' +
       (rep.confidence ? '<div class="notice" style="margin-top:15px"><b>Надёжность оценки.</b> ' + esc(confNote(rep)) + '</div>' : (partial ? '<div class="notice" style="margin-top:15px"><b>По неполным данным.</b> Измерено ' + esc(cov.measured_signals) + ' из 5 сигналов: непокрытые не обнулены, а исключены из итога, балл пересчитан по измеренным.</div>' : '')) +
       '</section>' +
+      (v2 ? checklistCard(rep.evidence) : '') +
       '<section class="card"><h3>Сигналы</h3>' + sigHtml + '</section>' +
       (comp ? '<section class="card"><h3>Конкуренты</h3><div class="grid2">' + comp + '</div></section>' : '') +
       (tr ? '<section class="card"><h3>Тренды</h3><div class="grid2">' + tr + '</div></section>' : '') +
@@ -534,12 +581,14 @@
   }
 
   // ---------- история: поиск, фильтр, сортировка, сохранённые виды ----------
+  function histRank(x) { return x.evidence && x.evidence.total ? x.evidence.passed / x.evidence.total * 100 : x.score; }
+  function histScore(x) { return x.evidence && x.evidence.total ? 'доказано ' + x.evidence.passed + ' из ' + x.evidence.total : x.score + '/100'; }
   function visibleItems() {
     var q = $('histSearch').value.trim().toLowerCase(), v = $('histVerdict').value, s = $('histSort').value;
     var arr = state.items.filter(function (x) {
       return (!q || String(x.product).toLowerCase().indexOf(q) >= 0) && (!v || String(x.verdict).indexOf(v) === 0);
     });
-    if (s === 'score') arr.sort(function (a, b) { return b.score - a.score; });
+    if (s === 'score') arr.sort(function (a, b) { return histRank(b) - histRank(a); });
     else if (s === 'name') arr.sort(function (a, b) { return String(a.product).localeCompare(String(b.product), 'ru'); });
     else arr.sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); });
     return arr;
@@ -550,7 +599,7 @@
     if (!items.length) { ul.innerHTML = '<li class="empty">Под этот фильтр ничего нет.</li>'; return; }
     ul.innerHTML = items.map(function (x) {
       return '<li><button type="button" data-id="' + esc(x.id) + '"><b>' + esc(x.product) + '</b>' +
-        '<small>' + esc(x.score) + '/100 · ' + esc(x.verdict) + ' · ' + esc(fmtDate(x.created_at)) + '</small></button></li>';
+        '<small>' + esc(histScore(x)) + ' · ' + esc(x.verdict) + ' · ' + esc(fmtDate(x.created_at)) + '</small></button></li>';
     }).join('');
     ul.querySelectorAll('button').forEach(function (b) {
       b.addEventListener('click', async function () {
@@ -596,12 +645,26 @@
   }
 
   // ---------- запуск ----------
+  // форма: поля болей (до шести) и подсказка про офлайн
+  (function () {
+    var btn = $('addPain'), box = $('painsBox'), sel = $('f_type'), hint = $('typeHint');
+    if (btn && box) btn.addEventListener('click', function () {
+      var n = box.querySelectorAll('input').length;
+      if (n >= 6) return;
+      var i = document.createElement('input');
+      i.className = 'field'; i.id = 'f_p' + (n + 1); i.maxLength = 200; i.placeholder = 'ещё одна боль'; i.style.marginBottom = '7px';
+      box.appendChild(i); i.focus();
+      if (n + 1 >= 6) btn.disabled = true;
+    });
+    if (sel && hint) { var sync = function () { hint.style.display = sel.value === 'offline' ? '' : 'none'; }; sel.addEventListener('change', sync); sync(); }
+  })();
   function readBrief() {
     var v = function (id) { return $(id).value.trim(); };
     return {
       product_name: v('f_name'), description: v('f_desc'), category: v('f_cat'),
       target_geo: $('f_geo').value, target_city: $('f_geo').value === 'RU' ? $('f_city').value : '', price_model: v('f_price'),
-      pains: [v('f_p1'), v('f_p2'), v('f_p3')].filter(Boolean)
+      idea_type: $('f_type') ? $('f_type').value : 'digital', alternatives: $('f_alt') ? v('f_alt') : '',
+      pains: Array.prototype.map.call(document.querySelectorAll('#painsBox input'), function (i) { return i.value.trim(); }).filter(Boolean)
     };
   }
   async function run(ev) {
@@ -628,9 +691,9 @@
       if (r.status === 200 && r.data && r.data.ok && r.data.run) {
         setStatus('Готово. Списан 1 анализ.');
         setQuota(r.data.quota); renderReport(r.data.run);
-        state.items.unshift({ id: r.data.run.id, product: brief.product_name, score: r.data.run.score, verdict: r.data.run.verdict, created_at: r.data.run.created_at });
+        state.items.unshift({ id: r.data.run.id, product: brief.product_name, score: r.data.run.score, verdict: r.data.run.verdict, created_at: r.data.run.created_at, evidence: r.data.run.report && r.data.run.report.evidence ? { passed: r.data.run.report.evidence.passed, total: r.data.run.report.evidence.total } : null });
         renderHistory(); loadHistory();
-        toast('Отчёт готов: ' + r.data.run.score + '/100.');
+        toast('Отчёт готов: ' + (r.data.run.report && r.data.run.report.evidence ? 'доказано ' + r.data.run.report.evidence.passed + ' из ' + r.data.run.report.evidence.total : r.data.run.score + '/100') + '.');
         return;
       }
       setStatus(errText(r, 'Пакет не списан, если счётчик не изменился.'), true);
@@ -668,11 +731,11 @@
   async function copySummary() {
     if (!state.current) return;
     var r = state.current, rep = r.report || {};
-    var lines = [r.brief.product_name + ' — ' + r.score + '/100 · ' + r.verdict, '', rep.summary || ''];
+    var lines = [r.brief.product_name + ' — ' + (rep.version === 2 && rep.evidence ? 'доказано ' + rep.evidence.passed + ' из ' + rep.evidence.total : r.score + '/100') + ' · ' + r.verdict, '', rep.summary || ''];
     SIGNALS.forEach(function (m) {
       var s = (rep.signals || {})[m[0]] || {};
       var ok = s.measured !== false && (s.evidence_idx || []).length;
-      lines.push('• ' + m[1] + ': ' + (ok ? s.score + '/100' : 'нет данных') + (s.comment ? ' — ' + s.comment : ''));
+      lines.push('• ' + m[1] + ': ' + (rep.version === 2 ? (s.state === 'confirmed' ? 'подтверждено, ' + (DIR_TXT[s.direction] || 'неясно') : s.state === 'na' ? 'не применимо' : 'не найдено') : (ok ? s.score + '/100' : 'нет данных')) + (s.comment && (rep.version !== 2 || s.state === 'confirmed') ? ' — ' + s.comment : ''));
     });
     var text = lines.join('\n');
     try { await navigator.clipboard.writeText(text); toast('Резюме скопировано.'); }

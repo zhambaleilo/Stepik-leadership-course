@@ -126,3 +126,5 @@ html[data-theme="light"] .lp-dlg .err{color:#b42332}
   .lp-cta .lp-btn{flex:1 1 100%}
 }
 @media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} }
+
+.lp-note{margin:16px 0 0; font-size:14px; line-height:1.5; color:var(--lp-mute)}
