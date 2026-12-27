@@ -351,9 +351,9 @@
   function checklistCard(ev) {
     var rows = (ev.items || []).map(function (it) {
       var lab = it.state === 'ok' ? 'есть' : it.state === 'na' ? 'не применимо' : 'нет';
-      return '<li class="ck ' + it.state + '"><span class="ckst">' + lab + '</span><span>' + esc(it.label) + '</span></li>';
+      return '<li class="ck ' + it.state + '"><span class="ckst">' + lab + '</span><span>' + esc(it.label) + (it.state === 'no' && it.hint ? '<span class="ckhint">' + esc(it.hint) + '</span>' : '') + '</span></li>';
     }).join('');
-    return '<section class="card"><h3>Что доказано</h3><p class="dim" style="font-size:13px;margin-bottom:8px">Каждый пункт проверяется кодом по найденным следам и дословным цитатам, а не оценкой модели. Нет пункта, значит нет ссылки, которая его подтверждает.</p><ul class="cklist">' + rows + '</ul></section>';
+    return '<section class="card"><h3>Что доказано</h3><p class="dim" style="font-size:13px;margin-bottom:8px">Каждый пункт проверяется кодом по найденным следам и дословным цитатам, а не оценкой модели. «Нет» значит, что подтверждение нужного уровня не достигнуто: ссылки могут быть, но это статьи или нет живого голоса. Под каждым «нет» написано, как добрать.</p><ul class="cklist">' + rows + '</ul></section>';
   }
   function sigV2(m, s, sn) {
     var st = s.state || ((s.measured !== false && (s.evidence_idx || []).length) ? 'confirmed' : 'not_found');
