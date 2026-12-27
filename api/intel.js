@@ -540,6 +540,7 @@ function decorateSignals(rep, brief) {
   }
 }
 const ASK_RE = /(подскаж|посоветуй|помогит|как (найти|сделать|проверить|перестать|быть|справиться|избежать)|что делать|где (найти|искать|взять)|можно ли|есть ли|кто (знает|сталкивал))/i;
+const PROMO_RE = /(https?:\/\/|t\.me\/|vk\.cc|►|мастер-?класс|подписывайтесь|подписаться на|канал в telegram|промокод|скидк[аи]|записывайтесь|вебинар)/i;
 const FIRST_PERSON_RE = /(^|[^а-яё])(я|мне|мой|моя|моё|мои|меня|мы|нам|наш[аеи]?|у нас|у меня)([^а-яё]|$)/i;
 function evidenceOf(rep, snippets, brief) {
   const sg = rep.signals, items = [];
@@ -547,8 +548,11 @@ function evidenceOf(rep, snippets, brief) {
   // «живой голос»: комментарий, пост, форум или отзыв человека. Вопрос и просьба тоже боль («подскажите», «как перестать»); жалоба это сильнее, но не обязательно
   const voice = i => {
     const sn = snippets[i]; if (!sn || sn.off_topic || !LIVE_KINDS.includes(sn.kind)) return false;
-    const t = `${sn.title} ${sn.snippet}`;
-    const p = painScore(t);
+    // у комментария заголовок это название видео: слова из него голосом человека не считаются
+    const t = sn.kind === 'comment' ? String(sn.snippet || '') : `${sn.title} ${sn.snippet}`;
+    if (PROMO_RE.test(t)) return false;
+    // знак вопроса сам по себе боль не показывает («Кто у вас гений?»): ищем слова боли и явные просьбы
+    const p = painScore(t.replace(/\?/g, ' '));
     // пост (ВК, Телеграм) чаще реклама: для него нужна жалоба из двух формулировок или первое лицо; комментарий, форум и отзыв проще
     if (sn.kind === 'post') return ASK_RE.test(t) || p >= 2 || (p >= 1 && FIRST_PERSON_RE.test(t));
     return p >= 1 || ASK_RE.test(t);
@@ -1048,8 +1052,12 @@ export default async function handler(req, res) {
       const seen = new Set(base.map(x => x.link || x.title)), traces = [];
       settled.forEach((sv, i) => {
         const items = sv.status === 'fulfilled' ? sv.value.items : [];
-        for (const it of items.slice(0, 3)) {
+        const nmKey = normQ(String(jobs[i].c)).replace(/\s+/g, '');
+        for (const it of items.slice(0, 5)) {
           const key = it.link || it.title;
+          // тариф или отзыв чужого сервиса (кино, оператор связи) конкурентом не считается: название должно быть в тексте или в адресе
+          const hay = normQ(`${it.title} ${it.snippet} ${it.link}`).replace(/\s+/g, '');
+          if (nmKey.length >= 4 && !hay.includes(nmKey)) continue;
           if (seen.has(key) || traces.length >= 18) continue;
           seen.add(key); traces.push({ ...it, idx: base.length + traces.length, competitor: jobs[i].c, kind: jobs[i].kind });
         }
