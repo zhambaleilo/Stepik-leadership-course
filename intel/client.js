@@ -741,6 +741,20 @@
       var ok = s.measured !== false && (s.evidence_idx || []).length;
       lines.push('• ' + m[1] + ': ' + (rep.version === 2 ? (s.state === 'confirmed' ? 'подтверждено, ' + (DIR_TXT[s.direction] || 'неясно') : s.state === 'na' ? 'не применимо' : 'не найдено') : (ok ? s.score + '/100' : 'нет данных')) + (s.comment && (rep.version !== 2 || s.state === 'confirmed') ? ' — ' + s.comment : ''));
     });
+    var d = rep.deep;
+    if (d && d.ok) {
+      lines.push('', 'Разбор идеи');
+      if (d.positioning) lines.push('Позиционирование: ' + d.positioning);
+      if (d.strategy && d.strategy.summary) lines.push('Стратегия: ' + d.strategy.summary);
+      (d.competitor_analysis || []).forEach(function (c) {
+        lines.push('• ' + c.name + (c.strengths && c.strengths.length ? '. Сильное: ' + c.strengths.join('; ') : '') + (c.weaknesses && c.weaknesses.length ? '. Слабое (оценка модели): ' + c.weaknesses.join('; ') : ''));
+      });
+      if ((d.next_steps || []).length) {
+        lines.push('Следующие шаги:');
+        d.next_steps.forEach(function (st, i) { lines.push((i + 1) + '. ' + st.title + (st.success_metric ? ' (критерий: ' + st.success_metric + ')' : '')); });
+      }
+      if (d.pricing && d.pricing.advice) lines.push('Цена: ' + d.pricing.advice);
+    }
     var text = lines.join('\n');
     try { await navigator.clipboard.writeText(text); toast('Резюме скопировано.'); }
     catch (e) {
