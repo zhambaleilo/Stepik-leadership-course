@@ -539,28 +539,51 @@ function decorateSignals(rep, brief) {
     sg.direction = sg.state === 'confirmed' ? (sg.score >= 60 ? 'for' : sg.score <= 40 ? 'against' : 'unclear') : null;
   }
 }
+const ASK_RE = /(подскаж|посоветуй|помогит|как (найти|сделать|проверить|перестать|быть|справиться|избежать)|что делать|где (найти|искать|взять)|можно ли|есть ли|кто (знает|сталкивал))/i;
+const FIRST_PERSON_RE = /(^|[^а-яё])(я|мне|мой|моя|моё|мои|меня|мы|нам|наш[аеи]?|у нас|у меня)([^а-яё]|$)/i;
 function evidenceOf(rep, snippets, brief) {
   const sg = rep.signals, items = [];
-  const add = (signal, label, ok) => items.push({ signal, label, state: isNa(signal, brief) ? 'na' : ok ? 'ok' : 'no' });
-  // «живой голос»: комментарий, пост, форум или отзыв, написанный человеком с жалобой или трудностью, а не статья и не реклама
-  // голос человека: хотя бы две жалобные формулировки, либо одна и текст от первого лица (рекламный пост и совет-инструкция сюда не попадают)
+  const add = (signal, label, ok, hint) => items.push({ signal, label, state: isNa(signal, brief) ? 'na' : ok ? 'ok' : 'no', ...(!ok && hint ? { hint } : {}) });
+  // «живой голос»: комментарий, пост, форум или отзыв человека. Вопрос и просьба тоже боль («подскажите», «как перестать»); жалоба это сильнее, но не обязательно
   const voice = i => {
     const sn = snippets[i]; if (!sn || sn.off_topic || !LIVE_KINDS.includes(sn.kind)) return false;
-    const t = `${sn.title} ${sn.snippet}`, p = painScore(t);
-    return p >= 2 || (p >= 1 && /(^|[^а-яё])(я|мне|мой|моя|моё|мои|меня|мы|нам|наш[аеи]?|у нас|у меня)([^а-яё]|$)/i.test(t));
+    const t = `${sn.title} ${sn.snippet}`;
+    const p = painScore(t);
+    // пост (ВК, Телеграм) чаще реклама: для него нужна жалоба из двух формулировок или первое лицо; комментарий, форум и отзыв проще
+    if (sn.kind === 'post') return ASK_RE.test(t) || p >= 2 || (p >= 1 && FIRST_PERSON_RE.test(t));
+    return p >= 1 || ASK_RE.test(t);
   };
   const liveQuotes = k => (sg[k].quotes || []).filter(q => voice(q.idx));
-  const hostsLive = idxs => { const set = new Set(); idxs.filter(voice).forEach(i => set.add(hostOf(snippets[i].link) || snippets[i].source)); return set.size; };
-  add('demand', 'Следы спроса найдены минимум на двух независимых сайтах', hostsOf(sg.demand.evidence_idx, snippets, false) >= 2);
-  add('demand', 'Спрос подтверждён дословной цитатой', isVerified(sg.demand) && (sg.demand.quotes || []).length > 0);
-  add('unresolved_pain', 'Боль названа живым человеком: комментарий, пост, форум или отзыв с жалобой', isVerified(sg.unresolved_pain) && liveQuotes('unresolved_pain').length > 0);
-  add('unresolved_pain', 'Боль подтверждена минимум двумя независимыми сайтами среди живых голосов', isVerified(sg.unresolved_pain) && hostsLive(sg.unresolved_pain.evidence_idx) >= 2);
+  const liveHostSet = idxs => { const set = new Set(); idxs.filter(voice).forEach(i => set.add(hostOf(snippets[i].link) || snippets[i].source)); return set; };
+  const hostsLive = idxs => liveHostSet(idxs).size;
   const allEv = [].concat(sg.willingness_to_pay.evidence_idx, ...rep.competitors.map(c => c.evidence_idx));
-  add('willingness_to_pay', 'Найдена цена или тариф аналога', allEv.some(i => snippets[i] && !snippets[i].off_topic && PRICE_RE.test(`${snippets[i].title} ${snippets[i].snippet}`)));
-  add('willingness_to_pay', 'Готовность платить подтверждена дословной цитатой', isVerified(sg.willingness_to_pay) && (sg.willingness_to_pay.quotes || []).length > 0);
-  add('competition', 'Названо минимум два конкурента со ссылками', rep.competitors.length >= 2);
-  add('competition', 'Слабое место конкурента подтверждено жалобой пользователя', rep.competitors.some(c => c.weakness && c.evidence_idx.some(voice)));
-  add('audience_reach', 'Названы места, где собирается аудитория, со ссылками', isVerified(sg.audience_reach));
+  const priceFound = allEv.some(i => snippets[i] && !snippets[i].off_topic && PRICE_RE.test(`${snippets[i].title} ${snippets[i].snippet}`));
+  const freeFound = allEv.some(i => snippets[i] && !snippets[i].off_topic && /бесплатн/i.test(`${snippets[i].title} ${snippets[i].snippet}`));
+  const painHosts = hostsLive(sg.unresolved_pain.evidence_idx);
+  add('demand', 'Следы спроса найдены минимум на двух независимых сайтах', hostsOf(sg.demand.evidence_idx, snippets, false) >= 2,
+    'Следы спроса только на одном сайте. Как добрать: добавьте в бриф формулировки проблемы без названия продукта.');
+  add('demand', 'Спрос подтверждён дословной цитатой', isVerified(sg.demand) && (sg.demand.quotes || []).length > 0,
+    'Спрос не подтверждён цитатой. Как добрать: уточните категорию и аудиторию в брифе.');
+  add('unresolved_pain', 'Боль названа живым человеком: вопрос, просьба или жалоба в комментарии, посте, на форуме или в отзыве', isVerified(sg.unresolved_pain) && liveQuotes('unresolved_pain').length > 0,
+    'Живых голосов с болью не найдено: следы это статьи. Как добрать: добавьте запросы по названию продукта и конкурентов в отзовики и ответы (Яндекс Кью, otvet.mail.ru) и повторите.');
+  add('unresolved_pain', 'Боль подтверждена на двух независимых площадках среди живых голосов (сильное подтверждение)', isVerified(sg.unresolved_pain) && painHosts >= 2,
+    painHosts === 1 ? 'Достигнуто: живой голос на одной площадке. Для сильного уровня нужна вторая независимая. Как добрать: добавьте форумные запросы.' : 'Живых голосов с болью нет. Как добрать: см. пункт выше.');
+  add('willingness_to_pay', 'Найдена цена или тариф аналога', priceFound,
+    'Цен аналогов не найдено. Как добрать: проверьте тарифы вручную и укажите цену в брифе, это обострит поиск.');
+  add('willingness_to_pay', 'Готовность платить подтверждена дословной цитатой', isVerified(sg.willingness_to_pay) && (sg.willingness_to_pay.quotes || []).length > 0,
+    (priceFound ? 'Цены аналогов найдены' : 'Цены аналогов не найдены') + (freeFound ? ' (среди аналогов есть бесплатные: рынок может ожидать бесплатного)' : '') +
+    ', но готовность платить за ваш продукт из открытых следов не доказана. Как добрать: предзаказ, опрос с ценой или лендинг с ценой и трафиком.');
+  add('competition', 'Названо минимум два конкурента со ссылками', rep.competitors.length >= 2,
+    'Конкурентов со ссылками меньше двух. Как добрать: уточните категорию и «что делают вместо» в брифе.');
+  add('competition', 'Слабое место конкурента подтверждено жалобой пользователя', rep.competitors.some(c => c.weakness && c.evidence_idx.some(voice)),
+    'Слабость конкурента остаётся гипотезой модели: рядом нет живого голоса. Как добрать: найдите отзывы о конкуренте вручную (отзовики, Яндекс Кью).');
+  const cited0 = new Set();
+  SIGNAL_KEYS.forEach(k => sg[k].evidence_idx.forEach(i => cited0.add(i)));
+  [rep.competitors, rep.trends, rep.base_segments].forEach(arr => arr.forEach(x => x.evidence_idx.forEach(i => cited0.add(i))));
+  // площадки выводим из адресов живых следов, а не из того, что назвала модель: комментарий под нишевым видео показывает, что аудитория присутствует там
+  const habitats = [...liveHostSet([...cited0])].slice(0, 6);
+  add('audience_reach', 'Площадки, где присутствует аудитория: живые голоса со ссылками', isVerified(sg.audience_reach) || habitats.length > 0,
+    'Живых следов нет, площадки не определены. Как добрать: добавьте запросы в отзовики, на форумы и в обсуждения под видео.');
   const cited = new Set();
   SIGNAL_KEYS.forEach(k => sg[k].evidence_idx.forEach(i => cited.add(i)));
   [rep.competitors, rep.trends, rep.base_segments].forEach(arr => arr.forEach(x => x.evidence_idx.forEach(i => cited.add(i))));
@@ -570,7 +593,7 @@ function evidenceOf(rep, snippets, brief) {
   const critical = ['demand', 'unresolved_pain', 'willingness_to_pay'].filter(k => !isNa(k, brief));
   const painLive = (items.find(x => x.signal === 'unresolved_pain' && /живым человеком/.test(x.label)) || {}).state === 'ok';
   const critOk = critical.filter(k => rep.signals[k].state === 'confirmed' && rep.signals[k].direction !== 'against' && (k !== 'unresolved_pain' || painLive));
-  return { version: 2, passed: counted.filter(x => x.state === 'ok').length, total: counted.length, critical: { passed: critOk.length, total: critical.length, missing: critical.filter(k => !critOk.includes(k)) }, items };
+  return { version: 2, habitats, passed: counted.filter(x => x.state === 'ok').length, total: counted.length, critical: { passed: critOk.length, total: critical.length, missing: critical.filter(k => !critOk.includes(k)) }, items };
 }
 // Вердикт - следующий шаг, а не оценка успешности. Критичные гипотезы: спрос, боль, готовность платить.
 function nextStepVerdict(rep, brief) {

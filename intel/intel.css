@@ -289,6 +289,7 @@ footer.foot{max-width:1420px;margin:0 auto;padding:20px;color:var(--muted);font-
 .ckst{flex:none;width:92px;font-size:12.5px;font-weight:600}
 .ck.ok .ckst{color:var(--signal)} .ck.no .ckst{color:var(--coral)} .ck.na .ckst{color:var(--muted)}
 .ck.na{color:var(--muted)}
+.ckhint{display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:var(--muted)}
 .stchip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid currentColor}
 .stchip.ok{color:var(--signal)} .stchip.no{color:var(--coral)} .stchip.na{color:var(--muted)}
 @media(max-width:640px){.evbox{width:100%}}

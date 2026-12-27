@@ -79,10 +79,10 @@
     }
 
     if (v2) {
-      out.push('<h2>Что доказано</h2><p class="muted">Каждый пункт проверяется кодом по найденным следам и дословным цитатам, а не оценкой модели.</p>');
+      out.push('<h2>Что доказано</h2><p class="muted">Каждый пункт проверяется кодом по найденным следам и дословным цитатам, а не оценкой модели. «Нет» значит, что подтверждение нужного уровня не достигнуто; под ним написано, как добрать.</p>');
       if (rep.evidence.critical) out.push('<p class="muted">Критичных гипотез подтверждено: ' + esc(rep.evidence.critical.passed) + ' из ' + esc(rep.evidence.critical.total) + '.</p>');
       (rep.evidence.items || []).forEach(function (it) {
-        out.push('<div class="sig"><div><b>' + (it.state === 'ok' ? 'есть' : it.state === 'na' ? 'не применимо' : 'нет') + '</b></div><div>' + esc(it.label) + '</div></div>');
+        out.push('<div class="sig"><div><b>' + (it.state === 'ok' ? 'есть' : it.state === 'na' ? 'не применимо' : 'нет') + '</b></div><div>' + esc(it.label) + (it.state === 'no' && it.hint ? '<br><span class="muted">' + esc(it.hint) + '</span>' : '') + '</div></div>');
       });
     }
     out.push('<h2>Сигналы</h2>');
