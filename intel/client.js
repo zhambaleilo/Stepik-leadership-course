@@ -334,6 +334,10 @@
     if (c.missing_signals && c.missing_signals.length) parts.push('Нет подтверждающих следов в найденной выборке: ' + list(c.missing_signals) + '.');
     if (c.degraded_sources && c.degraded_sources.length) parts.push('Источники ответили ошибкой или лимитом: ' + c.degraded_sources.join(', ') + '.');
     if (rep.version !== 2 && c.score_range[0] !== c.score_range[1]) parts.push('Если неподтверждённые сигналы оказались бы худшими или лучшими, балл лежал бы между ' + c.score_range[0] + ' и ' + c.score_range[1] + '.');
+    if (rep.version === 2) {
+      if (rep.verified === false) parts.push('Проверка выводов моделью не выполнена (лимит или сбой): смысл цитат не проверен.');
+      parts.push('Спрос оценён по публикациям, а не по числу поисковых запросов: статистика запросов пока не подключена.');
+    }
     return parts.join(' ');
   }
   var DIR_TXT = { for: 'за', against: 'против', unclear: 'неясно' };
@@ -342,7 +346,7 @@
     var cells = '';
     for (var i = 0; i < ev.total; i++) cells += '<i class="' + (i < ev.passed ? 'on' : '') + '"></i>';
     return '<div class="evbox" role="img" aria-label="Доказано ' + ev.passed + ' из ' + ev.total + ' пунктов"><div class="evnum"><b>' + esc(ev.passed) + '</b><span>из ' + esc(ev.total) + '</span></div>' +
-      '<div class="evbar">' + cells + '</div><div class="evlbl">доказано пунктов</div></div>';
+      '<div class="evbar">' + cells + '</div><div class="evlbl">доказано пунктов' + (ev.critical ? '<br>критичных гипотез: ' + esc(ev.critical.passed) + ' из ' + esc(ev.critical.total) : '') + '</div></div>';
   }
   function checklistCard(ev) {
     var rows = (ev.items || []).map(function (it) {
@@ -403,7 +407,7 @@
     var comp = (rep.competitors || []).map(function (c) {
       return '<div class="mini"><span class="tag' + (c.type === 'indirect' ? ' ind' : '') + '">' + (c.type === 'indirect' ? 'косвенный' : 'прямой') + '</span>' +
         '<b>' + esc(c.name) + '</b>' + esc(c.positioning) +
-        '<div class="dim" style="margin-top:6px">Слабое место: ' + esc(c.weakness) + '</div>' +
+        '<div class="dim" style="margin-top:6px">Слабое место (оценка модели' + (rep.version === 2 ? ', не цитата' : '') + '): ' + esc(c.weakness) + '</div>' +
         '<div>' + evChips(c.evidence_idx, sn) + '</div></div>';
     }).join('');
     var tr = (rep.trends || []).map(function (x) {

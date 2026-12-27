@@ -350,7 +350,7 @@ async function gatherSignals(plan, geo, lr, brief) {
     const st = stats[label] || (stats[label] = { requests: 0, items: 0, codes: [] });
     const min = stems.size >= 3 && /^yandex/.test(label) ? 1 : 0;
     const items = min ? v.items.filter(it => topicOverlap(it, stems) >= min) : v.items;
-    items.forEach(it => { if (!it.kind) it.kind = label.startsWith('yandex:forums') || label.startsWith('yandex:qa') ? 'forum' : label.startsWith('yandex:apps') || label.startsWith('yandex:reviews') ? 'review' : label.startsWith('yandex') ? 'web' : 'post'; });
+    items.forEach(it => { if (!it.kind) it.kind = label.startsWith('yandex') ? kindOfLink(it.link, 'web') : 'post'; });
     st.requests++; st.items += items.length; if (v.items.length > items.length) st.dropped = (st.dropped || 0) + v.items.length - items.length;
     if (!st.codes.includes(v.status)) st.codes.push(v.status);
     lists.push(items);
@@ -542,22 +542,35 @@ function decorateSignals(rep, brief) {
 function evidenceOf(rep, snippets, brief) {
   const sg = rep.signals, items = [];
   const add = (signal, label, ok) => items.push({ signal, label, state: isNa(signal, brief) ? 'na' : ok ? 'ok' : 'no' });
-  const liveQuotes = k => (sg[k].quotes || []).filter(q => LIVE_KINDS.includes(snippets[q.idx] && snippets[q.idx].kind));
+  // «живой голос»: комментарий, пост, форум или отзыв, написанный человеком с жалобой или трудностью, а не статья и не реклама
+  // голос человека: хотя бы две жалобные формулировки, либо одна и текст от первого лица (рекламный пост и совет-инструкция сюда не попадают)
+  const voice = i => {
+    const sn = snippets[i]; if (!sn || sn.off_topic || !LIVE_KINDS.includes(sn.kind)) return false;
+    const t = `${sn.title} ${sn.snippet}`, p = painScore(t);
+    return p >= 2 || (p >= 1 && /(^|[^а-яё])(я|мне|мой|моя|моё|мои|меня|мы|нам|наш[аеи]?|у нас|у меня)([^а-яё]|$)/i.test(t));
+  };
+  const liveQuotes = k => (sg[k].quotes || []).filter(q => voice(q.idx));
+  const hostsLive = idxs => { const set = new Set(); idxs.filter(voice).forEach(i => set.add(hostOf(snippets[i].link) || snippets[i].source)); return set.size; };
   add('demand', 'Следы спроса найдены минимум на двух независимых сайтах', hostsOf(sg.demand.evidence_idx, snippets, false) >= 2);
-  add('demand', 'Спрос подтверждён дословной цитатой', (sg.demand.quotes || []).length > 0);
-  add('unresolved_pain', 'Боль названа живым человеком: комментарий, пост, форум или отзыв', liveQuotes('unresolved_pain').length > 0);
-  add('unresolved_pain', 'Боль подтверждена минимум двумя независимыми сайтами среди живых голосов', hostsOf(sg.unresolved_pain.evidence_idx, snippets, true) >= 2);
-  add('willingness_to_pay', 'Найдена цена или тариф аналога', sg.willingness_to_pay.evidence_idx.some(i => snippets[i] && PRICE_RE.test(`${snippets[i].title} ${snippets[i].snippet}`)));
-  add('willingness_to_pay', 'Готовность платить подтверждена дословной цитатой', (sg.willingness_to_pay.quotes || []).length > 0);
+  add('demand', 'Спрос подтверждён дословной цитатой', isVerified(sg.demand) && (sg.demand.quotes || []).length > 0);
+  add('unresolved_pain', 'Боль названа живым человеком: комментарий, пост, форум или отзыв с жалобой', isVerified(sg.unresolved_pain) && liveQuotes('unresolved_pain').length > 0);
+  add('unresolved_pain', 'Боль подтверждена минимум двумя независимыми сайтами среди живых голосов', isVerified(sg.unresolved_pain) && hostsLive(sg.unresolved_pain.evidence_idx) >= 2);
+  const allEv = [].concat(sg.willingness_to_pay.evidence_idx, ...rep.competitors.map(c => c.evidence_idx));
+  add('willingness_to_pay', 'Найдена цена или тариф аналога', allEv.some(i => snippets[i] && !snippets[i].off_topic && PRICE_RE.test(`${snippets[i].title} ${snippets[i].snippet}`)));
+  add('willingness_to_pay', 'Готовность платить подтверждена дословной цитатой', isVerified(sg.willingness_to_pay) && (sg.willingness_to_pay.quotes || []).length > 0);
   add('competition', 'Названо минимум два конкурента со ссылками', rep.competitors.length >= 2);
-  add('competition', 'У конкурентов названо слабое место', rep.competitors.some(c => c.weakness));
+  add('competition', 'Слабое место конкурента подтверждено жалобой пользователя', rep.competitors.some(c => c.weakness && c.evidence_idx.some(voice)));
   add('audience_reach', 'Названы места, где собирается аудитория, со ссылками', isVerified(sg.audience_reach));
   const cited = new Set();
   SIGNAL_KEYS.forEach(k => sg[k].evidence_idx.forEach(i => cited.add(i)));
   [rep.competitors, rep.trends, rep.base_segments].forEach(arr => arr.forEach(x => x.evidence_idx.forEach(i => cited.add(i))));
   add('sources', 'Использованные следы получены минимум из трёх разных источников поиска', new Set([...cited].map(i => snippets[i] && snippets[i].source).filter(Boolean)).size >= 3);
   const counted = items.filter(x => x.state !== 'na');
-  return { version: 2, passed: counted.filter(x => x.state === 'ok').length, total: counted.length, items };
+  // критичные гипотезы показываются отдельно: 9 из 10 при недоказанной готовности платить не значит «почти готово»
+  const critical = ['demand', 'unresolved_pain', 'willingness_to_pay'].filter(k => !isNa(k, brief));
+  const painLive = (items.find(x => x.signal === 'unresolved_pain' && /живым человеком/.test(x.label)) || {}).state === 'ok';
+  const critOk = critical.filter(k => rep.signals[k].state === 'confirmed' && rep.signals[k].direction !== 'against' && (k !== 'unresolved_pain' || painLive));
+  return { version: 2, passed: counted.filter(x => x.state === 'ok').length, total: counted.length, critical: { passed: critOk.length, total: critical.length, missing: critical.filter(k => !critOk.includes(k)) }, items };
 }
 // Вердикт - следующий шаг, а не оценка успешности. Критичные гипотезы: спрос, боль, готовность платить.
 function nextStepVerdict(rep, brief) {
@@ -590,9 +603,20 @@ function finalizeReport(rep, snippets, brief) {
   rep.summary_model = rep.summary;
   decorateSignals(rep, brief);
   rep.evidence = evidenceOf(rep, snippets, brief);
-  rep.verdict_note = nextStepVerdict(rep, brief);
+  rep.verdict_note = nextStepVerdict(rep, brief) + (rep.verified === false ? ' (смысл цитат моделью не проверен)' : '');
   rep.summary = summaryOf(rep);
   return rep.verdict_note;
+}
+
+// ---------- вид следа по адресу ----------
+// Запрос «по форумам» возвращает и статьи (vc.ru, habr, klerk): они не живой голос, а публикация.
+function kindOfLink(link, fallback) {
+  let u; try { u = new URL(link); } catch (_) { return fallback; }
+  const h = u.hostname.replace(/^www\./, ''), p = u.pathname;
+  if (/(^|\.)(otvet\.mail\.ru|q\.yandex\.ru|qna\.habr\.com)$/.test(h) || /\/(forum|question|questions|qa)(\/|$)/.test(p)) return 'forum';
+  if (/(^|\.)(apps\.apple\.com|play\.google\.com|rustore\.ru|otzovik\.com|irecommend\.ru)$/.test(h)) return 'review';
+  if (/(^|\.)(vk\.com|t\.me|pikabu\.ru|reddit\.com)$/.test(h)) return 'post';
+  return 'web';
 }
 
 // ---------- квота ----------
@@ -879,7 +903,16 @@ export default async function handler(req, res) {
       const vleft = BUDGET_MS - (Date.now() - t0);
       if (vleft > 6000) {
         try { await verifySignals(brief, rep, Math.min(15000, vleft - 3000)); }
-        catch (e) { console.error('verify failed:', e.message); rep.verified = false; }
+        catch (e) {
+          console.error('verify failed:', e.message);
+          rep.verified = false;
+          // лимит токенов Groq считается за минуту: один повтор через паузу, если остался запас времени
+          const left2 = BUDGET_MS - (Date.now() - t0);
+          if (/rate_limited/.test(e.message) && left2 > 22000) {
+            try { await new Promise(r => setTimeout(r, 12000)); await verifySignals(brief, rep, Math.min(15000, left2 - 15000)); }
+            catch (e2) { console.error('verify retry failed:', e2.message); rep.verified = false; }
+          }
+        }
       }
     }
     const measured = SIGNAL_KEYS.filter(k => rep.signals[k].measured).length, cited = citedUnique(rep);
@@ -1044,4 +1077,4 @@ export default async function handler(req, res) {
 }
 
 // для автотестов чистых функций
-export const _t = { decorateSignals, evidenceOf, nextStepVerdict, summaryOf, finalizeReport, hostOf, PRICE_RE, ROUNDUP_RE, scoreOf, scoreRange, confidenceOf, verdictOf, quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };
+export const _t = { painScore, kindOfLink, decorateSignals, evidenceOf, nextStepVerdict, summaryOf, finalizeReport, hostOf, PRICE_RE, ROUNDUP_RE, scoreOf, scoreRange, confidenceOf, verdictOf, quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };

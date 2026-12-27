@@ -51,6 +51,10 @@
     if (c.missing_signals && c.missing_signals.length) parts.push('Нет подтверждающих следов в найденной выборке: ' + list2(c.missing_signals) + '.');
     if (c.degraded_sources && c.degraded_sources.length) parts.push('Источники ответили ошибкой или лимитом: ' + c.degraded_sources.join(', ') + '.');
     if (rep.version !== 2 && c.score_range[0] !== c.score_range[1]) parts.push('Если неподтверждённые сигналы оказались бы худшими или лучшими, балл лежал бы между ' + c.score_range[0] + ' и ' + c.score_range[1] + '.');
+    if (rep.version === 2) {
+      if (rep.verified === false) parts.push('Проверка выводов моделью не выполнена (лимит или сбой): смысл цитат не проверен.');
+      parts.push('Спрос оценён по публикациям, а не по числу поисковых запросов: статистика запросов пока не подключена.');
+    }
     return parts.join(' ');
   }
   function build(run, opts) {
@@ -76,6 +80,7 @@
 
     if (v2) {
       out.push('<h2>Что доказано</h2><p class="muted">Каждый пункт проверяется кодом по найденным следам и дословным цитатам, а не оценкой модели.</p>');
+      if (rep.evidence.critical) out.push('<p class="muted">Критичных гипотез подтверждено: ' + esc(rep.evidence.critical.passed) + ' из ' + esc(rep.evidence.critical.total) + '.</p>');
       (rep.evidence.items || []).forEach(function (it) {
         out.push('<div class="sig"><div><b>' + (it.state === 'ok' ? 'есть' : it.state === 'na' ? 'не применимо' : 'нет') + '</b></div><div>' + esc(it.label) + '</div></div>');
       });
@@ -107,7 +112,7 @@
       out.push('<h2>Конкуренты</h2>');
       rep.competitors.forEach(function (c) {
         out.push('<div class="box"><span class="tag">' + (c.type === 'indirect' ? 'косвенный' : 'прямой') + '</span><b>' + esc(c.name) + '</b>' +
-          '<div>' + esc(c.positioning) + '</div><div class="muted">Слабое место: ' + esc(c.weakness) + '</div><div class="muted">' + chips(c.evidence_idx, all) + '</div></div>');
+          '<div>' + esc(c.positioning) + '</div><div class="muted">Слабое место (оценка модели' + (rep.version === 2 ? ', не цитата' : '') + '): ' + esc(c.weakness) + '</div><div class="muted">' + chips(c.evidence_idx, all) + '</div></div>');
       });
     }
     if ((rep.trends || []).length) {
