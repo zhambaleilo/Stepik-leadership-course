@@ -477,10 +477,18 @@ function verdictOf(score, measuredCount, signals) {
 // ---------- анти-галлюцинации ----------
 // «Топ-10 сервисов», «подборка», «обзор» это статья, а не продукт: такое имя конкурентом не считается
 const ROUNDUP_RE = /(^|\s)(топ[\s-]?\d*|подборк|обзор|рейтинг|сервис[ыа]? из|лучш(ие|их)\s+\d*|список|гайд)/i;
-function sanitize(a, n, snippets) {
+function sanitize(a, n, snippets, stems) {
   const strictQ = Array.isArray(snippets);
   const rawIdx = arr => [...new Set((Array.isArray(arr) ? arr : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < n))];
   const off = new Set(rawIdx(a.off_topic_idx));
+  // модель иногда помечает «не по теме» комментарий с настоящей просьбой или жалобой, хотя видео по теме: возвращаем такие комментарии
+  const rescued = [];
+  if (Array.isArray(snippets) && stems && stems.size >= 3) {
+    for (const i of [...off]) {
+      const sn = snippets[i];
+      if (sn && sn.kind === 'comment' && isVoiceText(sn) && topicOverlap({ title: sn.title, snippet: '' }, stems) >= 1) { off.delete(i); rescued.push(i); }
+    }
+  }
   const idx = arr => rawIdx(arr).filter(i => !off.has(i));
   const str = (v, m) => String(v == null ? '' : v).slice(0, m);
   const signals = {};
@@ -491,6 +499,14 @@ function sanitize(a, n, snippets) {
     if (strictQ) {
       quotes = (Array.isArray(s.quotes) ? s.quotes : []).map(q => ({ idx: Number(q && q.idx), quote: str(q && q.quote, 260) }))
         .filter(q => Number.isInteger(q.idx) && q.idx >= 0 && q.idx < n && !off.has(q.idx) && quoteIn(q.quote, snippets[q.idx])).slice(0, 3);
+      // найденный кодом живой голос по теме добавляется к боли как след с дословной цитатой из самого комментария
+      if (k === 'unresolved_pain' && rescued.length) {
+        for (const i of rescued.slice(0, 3)) {
+          if (quotes.length >= 3) break;
+          const q = str(snippets[i].snippet, 200);
+          if (!quotes.some(x => x.idx === i) && quoteIn(q, snippets[i])) { quotes.push({ idx: i, quote: q }); ev = [...new Set([...ev, i])]; }
+        }
+      }
       if (ev.length) {
         if (!quotes.length) weak = 'нет цитаты, подтверждающей вывод';
         else ev = [...new Set([...quotes.map(q => q.idx), ...ev])];
@@ -542,21 +558,23 @@ function decorateSignals(rep, brief) {
 const ASK_RE = /(подскаж|посоветуй|помогит|как (найти|сделать|проверить|перестать|быть|справиться|избежать)|что делать|где (найти|искать|взять)|можно ли|есть ли|кто (знает|сталкивал))/i;
 const PROMO_RE = /(https?:\/\/|t\.me\/|vk\.cc|►|мастер-?класс|подписывайтесь|подписаться на|канал в telegram|промокод|скидк[аи]|записывайтесь|вебинар)/i;
 const FIRST_PERSON_RE = /(^|[^а-яё])(я|мне|мой|моя|моё|мои|меня|мы|нам|наш[аеи]?|у нас|у меня)([^а-яё]|$)/i;
+// голос человека по тексту следа (без проверки «не по теме»)
+function isVoiceText(sn) {
+  if (!sn || !LIVE_KINDS.includes(sn.kind)) return false;
+  // у комментария заголовок это название видео: слова из него голосом человека не считаются
+  const t = sn.kind === 'comment' ? String(sn.snippet || '') : `${sn.title} ${sn.snippet}`;
+  if (PROMO_RE.test(t)) return false;
+  // знак вопроса сам по себе боль не показывает («Кто у вас гений?»): ищем слова боли и явные просьбы
+  const p = painScore(t.replace(/\?/g, ' '));
+  // пост (ВК, Телеграм) чаще реклама: для него нужна жалоба из двух формулировок, первое лицо или вопрос; комментарий, форум и отзыв проще
+  if (sn.kind === 'post') return ASK_RE.test(t) || p >= 2 || (p >= 1 && FIRST_PERSON_RE.test(t));
+  return p >= 1 || ASK_RE.test(t);
+}
 function evidenceOf(rep, snippets, brief) {
   const sg = rep.signals, items = [];
   const add = (signal, label, ok, hint) => items.push({ signal, label, state: isNa(signal, brief) ? 'na' : ok ? 'ok' : 'no', ...(!ok && hint ? { hint } : {}) });
   // «живой голос»: комментарий, пост, форум или отзыв человека. Вопрос и просьба тоже боль («подскажите», «как перестать»); жалоба это сильнее, но не обязательно
-  const voice = i => {
-    const sn = snippets[i]; if (!sn || sn.off_topic || !LIVE_KINDS.includes(sn.kind)) return false;
-    // у комментария заголовок это название видео: слова из него голосом человека не считаются
-    const t = sn.kind === 'comment' ? String(sn.snippet || '') : `${sn.title} ${sn.snippet}`;
-    if (PROMO_RE.test(t)) return false;
-    // знак вопроса сам по себе боль не показывает («Кто у вас гений?»): ищем слова боли и явные просьбы
-    const p = painScore(t.replace(/\?/g, ' '));
-    // пост (ВК, Телеграм) чаще реклама: для него нужна жалоба из двух формулировок или первое лицо; комментарий, форум и отзыв проще
-    if (sn.kind === 'post') return ASK_RE.test(t) || p >= 2 || (p >= 1 && FIRST_PERSON_RE.test(t));
-    return p >= 1 || ASK_RE.test(t);
-  };
+  const voice = i => { const sn = snippets[i]; return !!sn && !sn.off_topic && isVoiceText(sn); };
   const liveQuotes = k => (sg[k].quotes || []).filter(q => voice(q.idx));
   const liveHostSet = idxs => { const set = new Set(); idxs.filter(voice).forEach(i => set.add(hostOf(snippets[i].link) || snippets[i].source)); return set; };
   const hostsLive = idxs => liveHostSet(idxs).size;
@@ -612,15 +630,21 @@ function nextStepVerdict(rep, brief) {
   return rep.evidence.passed / rep.evidence.total >= 0.7 ? 'Проверять дальше: запустите дешёвый эксперимент' : 'Проверять дальше, но усилить доказательства';
 }
 // Краткий итог строится только по подтверждённым сигналам: текст модели мог утверждать то, чего цитаты не подтверждают.
+// что читает инструмент и что нет: «не найдено» значит «не найдено здесь», а не «этого нет»
+const READ_SOURCES = ['Яндекс: обычный поиск, форумы, отзовики, вопросы и ответы, магазины приложений (то, что показала выдача)', 'YouTube: комментарии под видео', 'ВКонтакте: посты и комментарии'];
+const NOT_READ_SOURCES = ['Telegram напрямую (видно только проиндексированное Яндексом)', 'Threads, Instagram, Facebook', 'Дзен и Одноклассники', 'закрытые чаты и сообщества', 'Яндекс Карты, 2ГИС, маркетплейсы', 'статистика поисковых запросов (Вордстат)'];
+// Слово рядом с сигналом: у конкурентов шкала обратная (высокая оценка = конкуренты слабые), поэтому «против» звучит как «конкуренты сильные»
+const dirWord = (k, d) => k === 'competition' ? ({ for: 'конкуренты слабые', against: 'конкуренты сильные', unclear: 'умеренная конкуренция' }[d] || 'неясно') : ({ for: 'за', against: 'против', unclear: 'неясно' }[d] || 'неясно');
 function summaryOf(rep) {
   const sg = rep.signals, name = k => SIG_NAME[k][0].toUpperCase() + SIG_NAME[k].slice(1);
   const ok = SIGNAL_KEYS.filter(k => sg[k].state === 'confirmed');
   const no = SIGNAL_KEYS.filter(k => sg[k].state === 'not_found');
   const na = SIGNAL_KEYS.filter(k => sg[k].state === 'na');
   const parts = [];
-  if (ok.length) parts.push('Подтверждено: ' + ok.map(k => `${name(k)} (${{ for: 'за', against: 'против', unclear: 'неясно' }[sg[k].direction]}): ${sg[k].comment}`).join(' '));
+  if (ok.length) parts.push('Подтверждено: ' + ok.map(k => `${name(k)} (${dirWord(k, sg[k].direction)}): ${sg[k].comment}`).join(' '));
   else parts.push('Подтверждающих следов по сигналам не найдено.');
-  if (no.length) parts.push('Не подтверждено: ' + no.map(k => SIG_NAME[k]).join(', ') + '.');
+  const hab = (rep.evidence && rep.evidence.habitats) || [];
+  if (no.length) parts.push('Не подтверждено: ' + no.map(k => SIG_NAME[k] + (k === 'audience_reach' && hab.length ? ` (живые голоса есть на площадках ${hab.join(', ')}, но охват аудитории не доказан)` : '')).join(', ') + '.');
   if (na.length) parts.push('Не применимо для этого типа идеи: ' + na.map(k => SIG_NAME[k]).join(', ') + '.');
   return parts.join(' ').slice(0, 1800);
 }
@@ -710,12 +734,12 @@ const PLAN_SCHEMA = obj({ queries: { type: 'array', items: STR }, ru_queries: { 
 const SYS_ANALYZE = 'Ты — старший аналитик рынка. Оцени потенциал мини-продукта ТОЛЬКО по приведённым следам. Сигналы 0-100: demand (активность поиска решения), unresolved_pain (боль не закрыта текущими решениями), willingness_to_pay (платные аналоги/жалобы на цены), competition (ИНВЕРСИЯ: 100=конкуренты слабые, 0=рынок перегрет), audience_reach (концентрированные места обитания ЦА). Каждый сигнал, конкурент, тренд и сегмент ОБЯЗАН ссылаться хотя бы на один сниппет через evidence_idx; ссылайся только на сниппеты, которые действительно относятся к продукту и его аудитории. Если доказательств нет — для сигнала верни evidence_idx: [] и низкий score, для конкурентов, трендов и сегментов верни пустой массив. НЕ придумывай названия продуктов, каналов и сообществ. Среди следов бывают комментарии под видео и постами (YouTube, ВКонтакте): это голос аудитории, но мнение отдельных людей, не статистика; не делай по одному комментарию выводов о масштабе. Учитывай рынок из поля ГЕО. Все тексты (comment, summary, positioning, weakness, pain, offer_hypothesis, trend, opportunity) пиши ПО-РУССКИ. summary — 2-4 предложения. Для КАЖДОГО сигнала верни quotes: 1-3 объекта {idx, quote}, где quote — ДОСЛОВНЫЙ фрагмент (5-25 слов) из сниппета с этим номером, скопированный без изменений и пересказа, который прямо подтверждает твой вывод. unresolved_pain подтверждай только словами людей о проблеме (жалобы, вопросы «как…», «не получается…»), а не статьями-инструкциями и рекламой; willingness_to_pay подтверждай только упоминанием цен, тарифов или оплаты. Если подходящей цитаты нет, верни quotes: [] и низкий score. Конкурент — это продукт или сервис, который решает ту же задачу пользователя; в name пиши название продукта или компании, а не заголовок статьи. Сервисы, делающие лишь одну функцию продукта (например, мониторинг цен), не считай прямыми конкурентами. В off_topic_idx перечисли номера следов, которые не относятся ни к продукту, ни к его аудитории (случайные посты, комментарии под посторонними видео): такие следы не используй в выводах.';
 const SYS_PLAN = 'Ты помогаешь искать в интернете следы спроса на мини-продукт. По брифу составь: queries — 2-3 поисковых запроса НА АНГЛИЙСКОМ (до 80 символов) так, как боль формулируют сами люди на Reddit; ru_queries — 2 запроса ПО-РУССКИ для Яндекса: первый — как аудитория описывает свою боль на форумах и отзовиках, второй — про готовые сервисы и цены для ТОЙ ЖЕ задачи пользователя, которую решает продукт (не про отдельные функции внутри продукта); subreddits — 2-3 реальных профильных сабреддита без «r/» (только латиница, цифры, подчёркивание); hn_queries — 1-2 коротких запроса для Hacker News про аналоги и рынок; video_queries — 2 запроса для поиска видео на YouTube на языке целевого рынка (по-русски для России, по-английски для Европы и США): первый по теме продукта так, как называют ролики; второй про саму боль так, как её называют зрители («не получается…», «дорого…», «как найти…»), чтобы под такими роликами были жалобы в комментариях. Если рынок Европа или США, учитывай местные реалии (сервисы, правила, валюту) и выбирай сабреддиты этого региона. Только JSON по схеме.';
 
-const SYS_VERIFY = 'Ты проверяющий аналитик. Для каждого сигнала даны оценка, вывод и дословные цитаты из найденных следов. Реши по каждому сигналу, подтверждают ли цитаты именно этот вывод. supported=true только если цитаты прямо об этой теме: для unresolved_pain люди жалуются на проблему, для willingness_to_pay речь о цене или оплате, для demand ищут решение, для competition речь о похожих продуктах, для audience_reach указано, где собирается аудитория. Если цитаты про другую тему, общие рассуждения, реклама или мотивационный текст, supported=false. note — одна короткая фраза по-русски, почему. Только JSON по схеме.';
+const SYS_VERIFY = 'Ты проверяющий аналитик. Для каждого сигнала даны оценка, вывод и дословные цитаты из найденных следов (в скобках источник и тип следа). Реши по каждому сигналу, подтверждают ли цитаты этот вывод. Критерии. unresolved_pain: supported=true, если человек жалуется, просит совета, задаёт вопрос о трудности или описывает проблему; вопрос «как сделать X, помогите» это боль. demand: supported=true, если видно, что люди ищут решение или способ («как проверить…», вопросы, инструкции, обсуждение нового требования или срока). willingness_to_pay: supported=true только если в цитате названа цена, тариф или оплата либо человек говорит, что платит или не хочет платить. competition: supported=true, если цитата описывает продукт или услугу, решающую ту же задачу; описание аналога на его странице достаточно. audience_reach: supported=true, если цитата показывает площадку или сообщество, где люди обсуждают тему (комментарий, вопрос, пост, форум). supported=false только если цитаты явно про другую тему, это общие рассуждения без связи с продуктом, мотивационный текст или реклама, не относящаяся к сигналу. При сомнении в связи с темой ставь true: слабость вывода отдельно покажет чек-лист. note — одна короткая фраза по-русски, почему. Только JSON по схеме.';
 const VERIFY_SCHEMA = { type: 'object', properties: { checks: { type: 'array', items: { type: 'object', properties: { signal: { type: 'string', enum: SIGNAL_KEYS }, supported: { type: 'boolean' }, note: STR }, required: ['signal', 'supported', 'note'], additionalProperties: false } } }, required: ['checks'], additionalProperties: false };
-async function verifySignals(brief, rep, timeoutMs) {
+async function verifySignals(brief, rep, timeoutMs, snippets) {
   const rows = SIGNAL_KEYS.filter(k => rep.signals[k].measured && !rep.signals[k].weak && (rep.signals[k].quotes || []).length);
   if (!rows.length) return;
-  const txt = rows.map(k => { const g = rep.signals[k]; return `signal: ${k}\nоценка: ${g.score}\nвывод: ${g.comment}\nцитаты:\n${g.quotes.map(q => '- «' + q.quote + '»').join('\n')}`; }).join('\n\n');
+  const txt = rows.map(k => { const g = rep.signals[k]; return `signal: ${k}\nоценка: ${g.score}\nвывод: ${g.comment}\nцитаты:\n${g.quotes.map(q => { const sn = snippets && snippets[q.idx]; return '- «' + q.quote + '»' + (sn ? ' (' + sn.source + ', ' + sn.kind + ')' : ''); }).join('\n')}`; }).join('\n\n');
   const r = await groq([{ role: 'system', content: SYS_VERIFY }, { role: 'user', content: `${briefText(brief)}\n\n${txt}` }], VERIFY_SCHEMA, 'intel_verify', 900, timeoutMs);
   for (const c of (Array.isArray(r.checks) ? r.checks : [])) {
     const g = rep.signals[c && c.signal];
@@ -924,26 +948,26 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'analyze_failed', detail: String(e.message) });
     }
 
-    const rep = sanitize(analysis, snippets.length, snippets);
+    const rep = sanitize(analysis, snippets.length, snippets, topicStems(brief.product_name, brief.description, brief.category, ...(brief.pains || [])));
     rep.off_topic_idx.forEach(i => { if (snippets[i]) snippets[i].off_topic = true; });
     if (process.env.INTEL_VERIFY !== '0') {
       const vleft = BUDGET_MS - (Date.now() - t0);
       if (vleft > 6000) {
-        try { await verifySignals(brief, rep, Math.min(15000, vleft - 3000)); }
+        try { await verifySignals(brief, rep, Math.min(15000, vleft - 3000), snippets); }
         catch (e) {
           console.error('verify failed:', e.message);
           rep.verified = false;
           // лимит токенов Groq считается за минуту: один повтор через паузу, если остался запас времени
           const left2 = BUDGET_MS - (Date.now() - t0);
           if (/rate_limited/.test(e.message) && left2 > 22000) {
-            try { await new Promise(r => setTimeout(r, 12000)); await verifySignals(brief, rep, Math.min(15000, left2 - 15000)); }
+            try { await new Promise(r => setTimeout(r, 12000)); await verifySignals(brief, rep, Math.min(15000, left2 - 15000), snippets); }
             catch (e2) { console.error('verify retry failed:', e2.message); rep.verified = false; }
           }
         }
       }
     }
     const measured = SIGNAL_KEYS.filter(k => rep.signals[k].measured).length, cited = citedUnique(rep);
-    rep.coverage = { snippets: snippets.length, sources: [...new Set(snippets.map(s => s.source))], stats, measured_signals: measured, cited_unique: cited, off_topic: rep.off_topic_idx.length, unavailable };
+    rep.coverage = { snippets: snippets.length, sources: [...new Set(snippets.map(s => s.source))], stats, measured_signals: measured, cited_unique: cited, off_topic: rep.off_topic_idx.length, unavailable, read: READ_SOURCES, not_read: NOT_READ_SOURCES };
     if (cited < MIN_CITED || measured < MIN_MEASURED) {
       return res.status(200).json({ ok: false, reason: 'no_data', stage: 'analyze', coverage: rep.coverage, summary: rep.summary,
         message: 'Найденные следы почти не относятся к вашему продукту, поэтому оценку по ним давать нельзя. Пакет не списан.' });
@@ -1108,4 +1132,4 @@ export default async function handler(req, res) {
 }
 
 // для автотестов чистых функций
-export const _t = { painScore, kindOfLink, decorateSignals, evidenceOf, nextStepVerdict, summaryOf, finalizeReport, hostOf, PRICE_RE, ROUNDUP_RE, scoreOf, scoreRange, confidenceOf, verdictOf, quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };
+export const _t = { topicStems, dirWord, isVoiceText, sanitize, painScore, kindOfLink, decorateSignals, evidenceOf, nextStepVerdict, summaryOf, finalizeReport, hostOf, PRICE_RE, ROUNDUP_RE, scoreOf, scoreRange, confidenceOf, verdictOf, quoteIn, topicStems, topicOverlap, painScore, isPraise, yandexSlot, dayStartIso, envLimit, sanitizeDeep, validatePlan, readBrief, hostSource, sanitize, geoLabel, CITIES };
