@@ -54,6 +54,8 @@
     if (rep.version === 2) {
       if (rep.verified === false) parts.push('Проверка выводов моделью не выполнена (лимит или сбой): смысл цитат не проверен.');
       parts.push('Спрос оценён по публикациям, а не по числу поисковых запросов: статистика запросов пока не подключена.');
+      var cv = rep.coverage || {};
+      if (cv.read && cv.not_read) parts.push('Читаем: ' + cv.read.join('; ') + '. Не читаем: ' + cv.not_read.join('; ') + '. «Не найдено» значит «не найдено в этих источниках», а не «этого не обсуждают».');
     }
     return parts.join(' ');
   }
@@ -89,14 +91,14 @@
     SIGNALS.forEach(function (m) {
       var s = sig[m[0]] || {}, ok = s.measured !== false && (s.evidence_idx || []).length > 0;
       if (v2) {
-        var st = s.state || (ok ? 'confirmed' : 'not_found'), dir = { for: 'за', against: 'против', unclear: 'неясно' };
+        var st = s.state || (ok ? 'confirmed' : 'not_found'), dir = m[0] === 'competition' ? { for: 'конкуренты слабые', against: 'конкуренты сильные', unclear: 'умеренная конкуренция' } : { for: 'за', against: 'против', unclear: 'неясно' };
         var body = st === 'confirmed'
           ? '<b>Подтверждено · ' + esc(dir[s.direction] || 'неясно') + '.</b> ' + esc(s.comment || '') +
             (s.quotes && s.quotes.length ? '<div class="muted">' + s.quotes.map(function (q) { return '«' + esc(q.quote) + '» [' + (Number(q.idx) + 1) + ']'; }).join('<br>') + '</div>' : '') +
             '<div class="muted">' + chips(s.evidence_idx, all) + '</div>'
           : st === 'na'
             ? '<b>Не применимо</b> для этого типа идеи: нужны юнит-экономика, карты и проходимость.'
-            : '<b>Не найдено.</b> ' + esc(s.weak_reason ? s.weak_reason[0].toUpperCase() + s.weak_reason.slice(1) + '. ' : 'Подтверждающих следов в собранной выборке нет. ') + 'Это не значит, что явления нет: оно не доказано найденным.';
+            : '<b>Не найдено.</b> ' + esc(s.weak_reason ? s.weak_reason[0].toUpperCase() + s.weak_reason.slice(1) + '. ' : 'Не найдено в источниках, которые мы читаем (список в блоке про покрытие). ') + 'Это не значит, что явления нет: оно не доказано найденным.';
         out.push('<div class="sig"><div><b>' + esc(m[1]) + '</b></div><div>' + body + '</div></div>');
         return;
       }

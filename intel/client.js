@@ -247,6 +247,7 @@
       (cov.measured_signals != null ? ', измерено сигналов: <b class="mono">' + esc(cov.measured_signals) + ' из 5</b>' : '') +
       (cov.sources && cov.sources.length ? ' · источники: ' + esc(cov.sources.join(', ')) : '') + '</p>' +
       (rows ? '<table class="cov"><thead><tr><th>источник</th><th>следов</th><th>запросов</th><th>ответ</th></tr></thead><tbody>' + rows + '</tbody></table>' : '') +
+      (cov.read && cov.not_read ? '<p class="dim" style="font-size:13px;margin-top:10px"><b>Читаем:</b> ' + esc(cov.read.join('; ')) + '.<br><b>Не читаем:</b> ' + esc(cov.not_read.join('; ')) + '.<br>«Не найдено» значит «не найдено в этих источниках», а не «этого не обсуждают».</p>' : '') +
       '</section>';
   }
 
@@ -341,6 +342,8 @@
     return parts.join(' ');
   }
   var DIR_TXT = { for: 'за', against: 'против', unclear: 'неясно' };
+  var COMP_TXT = { for: 'конкуренты слабые', against: 'конкуренты сильные', unclear: 'умеренная конкуренция' };
+  function dirTxt(key, d) { return (key === 'competition' ? COMP_TXT[d] : DIR_TXT[d]) || 'неясно'; }
   function stRank(s) { s = s || {}; return s.state === 'confirmed' ? 0 : s.state === 'not_found' ? 1 : 2; }
   function evMeter(ev) {
     var cells = '';
@@ -360,13 +363,13 @@
     var head = '<div><div class="name"><span class="swatch" style="background:' + m[3] + '"></span>' + esc(m[1]) + '</div><div class="hint">' + esc(m[2]) + '</div></div>';
     var body;
     if (st === 'confirmed') {
-      body = '<span class="stchip ok">подтверждено · ' + esc(DIR_TXT[s.direction] || 'неясно') + '</span><p style="font-size:13.5px;margin-top:6px">' + esc(s.comment || '') + '</p>' +
+      body = '<span class="stchip ok">подтверждено · ' + esc(dirTxt(m[0], s.direction)) + '</span><p style="font-size:13.5px;margin-top:6px">' + esc(s.comment || '') + '</p>' +
         (s.quotes && s.quotes.length ? '<div class="dim" style="font-size:12.5px;margin-top:6px">' + s.quotes.map(function (q) { return '«' + esc(q.quote) + '» [' + (Number(q.idx) + 1) + ']'; }).join('<br>') + '</div>' : '');
     } else if (st === 'na') {
       body = '<span class="stchip na">не применимо</span><p style="font-size:13.5px;margin-top:6px" class="dim">Для этого типа идеи сигнал из открытых источников не измеряется: нужны юнит-экономика, карты и проходимость.</p>';
     } else {
-      body = '<span class="stchip no">не найдено</span><p style="font-size:13.5px;margin-top:6px" class="dim">' + esc(s.weak_reason ? s.weak_reason[0].toUpperCase() + s.weak_reason.slice(1) + '. ' : 'Подтверждающих следов в собранной выборке нет. ') +
-        'Это не значит, что явления нет: оно не доказано найденным.' + (s.comment && s.measured ? ' Предположение модели без подтверждения: ' + esc(s.comment) : '') + '</p>';
+      body = '<span class="stchip no">не найдено</span><p style="font-size:13.5px;margin-top:6px" class="dim">' + esc(s.weak_reason ? s.weak_reason[0].toUpperCase() + s.weak_reason.slice(1) + '. ' : 'Не найдено в источниках, которые мы читаем (список в блоке «Откуда данные»). ') +
+        'Это не значит, что явления нет: возможно, его обсуждают там, где мы не ищем.' + (s.comment && s.measured ? ' Предположение модели без подтверждения: ' + esc(s.comment) : '') + '</p>';
     }
     return '<div class="sig' + (st === 'confirmed' ? '' : ' no') + '">' + head + '<div>' + body + (st === 'confirmed' ? '<div>' + evChips(s.evidence_idx, sn || []) + '</div>' : '') + '</div></div>';
   }
@@ -739,7 +742,7 @@
     SIGNALS.forEach(function (m) {
       var s = (rep.signals || {})[m[0]] || {};
       var ok = s.measured !== false && (s.evidence_idx || []).length;
-      lines.push('• ' + m[1] + ': ' + (rep.version === 2 ? (s.state === 'confirmed' ? 'подтверждено, ' + (DIR_TXT[s.direction] || 'неясно') : s.state === 'na' ? 'не применимо' : 'не найдено') : (ok ? s.score + '/100' : 'нет данных')) + (s.comment && (rep.version !== 2 || s.state === 'confirmed') ? ' — ' + s.comment : ''));
+      lines.push('• ' + m[1] + ': ' + (rep.version === 2 ? (s.state === 'confirmed' ? 'подтверждено, ' + dirTxt(m[0], s.direction) : s.state === 'na' ? 'не применимо' : 'не найдено') : (ok ? s.score + '/100' : 'нет данных')) + (s.comment && (rep.version !== 2 || s.state === 'confirmed') ? ' — ' + s.comment : ''));
     });
     var d = rep.deep;
     if (d && d.ok) {
